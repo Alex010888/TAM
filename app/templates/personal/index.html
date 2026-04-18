@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% block title %}Personal por turno{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
+  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-users-gear text-warning me-2"></i>Mecánicos y ayudantes</h1>
+  <a href="{{ url_for('turnos.lista_turnos') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-clock"></i> Turnos</a>
+</div>
+
+<div class="card bg-dark border-secondary mb-4 form-industrial">
+  <div class="card-body py-3 d-flex flex-wrap align-items-center gap-3">
+    <label class="text-white fw-bold mb-0"><i class="fa-solid fa-industry me-1 text-warning"></i> Turno</label>
+    <form method="get" class="d-flex flex-grow-1 flex-md-grow-0 gap-2" style="min-width: 220px;">
+      <select name="turno_id" class="form-select" onchange="this.form.submit()">
+        {% for tr in turnos %}
+        <option value="{{ tr.id }}" {% if turno_actual and tr.id == turno_actual.id %}selected{% endif %}>{{ tr.nombre }} — {{ tr.fecha.strftime('%d/%m/%Y') }}{% if tr.activo %} (activo){% endif %}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+</div>
+
+{% if not turno_actual %}
+<div class="alert alert-warning">No hay turnos. Cree uno primero.</div>
+{% else %}
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <h2 class="h6 text-white mb-0"><i class="fa-solid fa-screwdriver-wrench text-warning me-2"></i>Mecánicos</h2>
+      <button type="button" class="btn btn-amber btn-tap btn-sm" id="btnNuevoMec">
+        <i class="fa-solid fa-plus-circle"></i> Agregar
+      </button>
+    </div>
+    <div class="list-group border border-secondary rounded-3 overflow-hidden">
+      {% for m in mecanicos %}
+      <div class="list-group-item list-group-item-dark d-flex justify-content-between align-items-start gap-2 py-3">
+        <div>
+          <div class="fw-bold text-white">{{ m.nombre }}</div>
+          {% if m.notas %}<div class="small text-muted">{{ m.notas }}</div>{% endif %}
+          {% if not m.activo %}<span class="badge bg-secondary mt-1">Inactivo</span>{% endif %}
+        </div>
+        <div class="d-flex gap-1 flex-shrink-0">
+          <button type="button" class="btn btn-outline-warning btn-sm btn-edit-mec" data-id="{{ m.id }}" data-nombre="{{ m.nombre|e }}" data-notas="{{ (m.notas or '')|e }}" data-activo="{{ m.activo|lower }}"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="btn btn-outline-danger btn-sm btn-del-mec" data-id="{{ m.id }}" data-nombre="{{ m.nombre|e }}"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>
+      {% else %}
+      <div class="list-group-item list-group-item-dark text-muted py-4 text-center">Sin mecánicos en este turno.</div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <h2 class="h6 text-white mb-0"><i class="fa-solid fa-people-carry-box text-warning me-2"></i>Ayudantes</h2>
+      <button type="button" class="btn btn-amber btn-tap btn-sm" id="btnNuevoAyu">
+        <i class="fa-solid fa-plus-circle"></i> Agregar
+      </button>
+    </div>
+    <div class="list-group border border-secondary rounded-3 overflow-hidden">
+      {% for a in ayudantes %}
+      <div class="list-group-item list-group-item-dark d-flex justify-content-between align-items-start gap-2 py-3">
+        <div>
+          <div class="fw-bold text-white">{{ a.nombre }}</div>
+          {% if a.notas %}<div class="small text-muted">{{ a.notas }}</div>{% endif %}
+          {% if not a.activo %}<span class="badge bg-secondary mt-1">Inactivo</span>{% endif %}
+        </div>
+        <div class="d-flex gap-1 flex-shrink-0">
+          <button type="button" class="btn btn-outline-warning btn-sm btn-edit-ayu" data-id="{{ a.id }}" data-nombre="{{ a.nombre|e }}" data-notas="{{ (a.notas or '')|e }}" data-activo="{{ a.activo|lower }}"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="btn btn-outline-danger btn-sm btn-del-ayu" data-id="{{ a.id }}" data-nombre="{{ a.nombre|e }}"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>
+      {% else %}
+      <div class="list-group-item list-group-item-dark text-muted py-4 text-center">Sin ayudantes en este turno.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="modalMecanico" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title" id="tituloMecanico"><i class="fa-solid fa-screwdriver-wrench text-warning me-2"></i>Mecánico</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <input type="hidden" id="mecId">
+        <div class="mb-2">
+          <label class="form-label">Nombre</label>
+          <input type="text" class="form-control" id="mecNombre" maxlength="120" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Notas</label>
+          <input type="text" class="form-control" id="mecNotas" maxlength="255">
+        </div>
+        <div class="form-check form-switch" id="wrapMecActivo">
+          <input class="form-check-input" type="checkbox" id="mecActivo" checked>
+          <label class="form-check-label" for="mecActivo">Activo (asignable en tareas)</label>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnGuardarMec"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="modalAyudante" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title" id="tituloAyudante"><i class="fa-solid fa-people-carry-box text-warning me-2"></i>Ayudante</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <input type="hidden" id="ayuId">
+        <div class="mb-2">
+          <label class="form-label">Nombre</label>
+          <input type="text" class="form-control" id="ayuNombre" maxlength="120" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Notas</label>
+          <input type="text" class="form-control" id="ayuNotas" maxlength="255">
+        </div>
+        <div class="form-check form-switch" id="wrapAyuActivo">
+          <input class="form-check-input" type="checkbox" id="ayuActivo" checked>
+          <label class="form-check-label" for="ayuActivo">Activo (asignable en tareas)</label>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnGuardarAyu"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var turnoId = {{ turno_actual.id if turno_actual else 'null' }};
+  if (!turnoId) return;
+
+  var modalMec = new bootstrap.Modal(document.getElementById('modalMecanico'));
+  var modalAyu = new bootstrap.Modal(document.getElementById('modalAyudante'));
+
+  document.getElementById('btnNuevoMec').addEventListener('click', function () {
+    document.getElementById('mecId').value = '';
+    document.getElementById('mecNombre').value = '';
+    document.getElementById('mecNotas').value = '';
+    document.getElementById('mecActivo').checked = true;
+    document.getElementById('tituloMecanico').innerHTML = '<i class="fa-solid fa-plus-circle text-warning me-2"></i>Nuevo mecánico';
+    document.getElementById('wrapMecActivo').style.display = 'none';
+    modalMec.show();
+  });
+
+  document.querySelectorAll('.btn-edit-mec').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById('mecId').value = this.getAttribute('data-id');
+      document.getElementById('mecNombre').value = this.getAttribute('data-nombre');
+      document.getElementById('mecNotas').value = this.getAttribute('data-notas');
+      document.getElementById('mecActivo').checked = this.getAttribute('data-activo') === 'true';
+      document.getElementById('tituloMecanico').innerHTML = '<i class="fa-solid fa-pen text-warning me-2"></i>Editar mecánico';
+      document.getElementById('wrapMecActivo').style.display = '';
+      modalMec.show();
+    });
+  });
+
+  document.getElementById('btnGuardarMec').addEventListener('click', async function () {
+    var id = document.getElementById('mecId').value;
+    var nombre = document.getElementById('mecNombre').value.trim();
+    var notas = document.getElementById('mecNotas').value.trim();
+    if (!nombre) { window.AppIndustrial.toast('Indique el nombre', 'warning'); return; }
+    try {
+      if (id) {
+        await window.AppIndustrial.fetchJson('/personal/api/mecanicos/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre: nombre, notas: notas || null, activo: document.getElementById('mecActivo').checked })
+        });
+      } else {
+        await window.AppIndustrial.fetchJson('{{ url_for("personal.api_mecanicos_crear") }}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ turno_id: turnoId, nombre: nombre, notas: notas || null })
+        });
+      }
+      window.AppIndustrial.toast('Guardado', 'success');
+      location.reload();
+    } catch (e) { window.AppIndustrial.toast(e.message, 'danger'); }
+  });
+
+  document.querySelectorAll('.btn-del-mec').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      if (!confirm('¿Eliminar a "' + this.getAttribute('data-nombre') + '"?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/personal/api/mecanicos/' + this.getAttribute('data-id'), { method: 'DELETE' });
+        window.AppIndustrial.toast('Eliminado', 'success');
+        location.reload();
+      } catch (e) { window.AppIndustrial.toast(e.message, 'danger'); }
+    });
+  });
+
+  document.getElementById('btnNuevoAyu').addEventListener('click', function () {
+    document.getElementById('ayuId').value = '';
+    document.getElementById('ayuNombre').value = '';
+    document.getElementById('ayuNotas').value = '';
+    document.getElementById('ayuActivo').checked = true;
+    document.getElementById('tituloAyudante').innerHTML = '<i class="fa-solid fa-plus-circle text-warning me-2"></i>Nuevo ayudante';
+    document.getElementById('wrapAyuActivo').style.display = 'none';
+    modalAyu.show();
+  });
+
+  document.querySelectorAll('.btn-edit-ayu').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById('ayuId').value = this.getAttribute('data-id');
+      document.getElementById('ayuNombre').value = this.getAttribute('data-nombre');
+      document.getElementById('ayuNotas').value = this.getAttribute('data-notas');
+      document.getElementById('ayuActivo').checked = this.getAttribute('data-activo') === 'true';
+      document.getElementById('tituloAyudante').innerHTML = '<i class="fa-solid fa-pen text-warning me-2"></i>Editar ayudante';
+      document.getElementById('wrapAyuActivo').style.display = '';
+      modalAyu.show();
+    });
+  });
+
+  document.getElementById('btnGuardarAyu').addEventListener('click', async function () {
+    var id = document.getElementById('ayuId').value;
+    var nombre = document.getElementById('ayuNombre').value.trim();
+    var notas = document.getElementById('ayuNotas').value.trim();
+    if (!nombre) { window.AppIndustrial.toast('Indique el nombre', 'warning'); return; }
+    try {
+      if (id) {
+        await window.AppIndustrial.fetchJson('/personal/api/ayudantes/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre: nombre, notas: notas || null, activo: document.getElementById('ayuActivo').checked })
+        });
+      } else {
+        await window.AppIndustrial.fetchJson('{{ url_for("personal.api_ayudantes_crear") }}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ turno_id: turnoId, nombre: nombre, notas: notas || null })
+        });
+      }
+      window.AppIndustrial.toast('Guardado', 'success');
+      location.reload();
+    } catch (e) { window.AppIndustrial.toast(e.message, 'danger'); }
+  });
+
+  document.querySelectorAll('.btn-del-ayu').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      if (!confirm('¿Eliminar a "' + this.getAttribute('data-nombre') + '"?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/personal/api/ayudantes/' + this.getAttribute('data-id'), { method: 'DELETE' });
+        window.AppIndustrial.toast('Eliminado', 'success');
+        location.reload();
+      } catch (e) { window.AppIndustrial.toast(e.message, 'danger'); }
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Administradores{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
+  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-user-shield text-warning me-2"></i>Administradores</h1>
+  <button type="button" class="btn btn-amber btn-tap" data-bs-toggle="modal" data-bs-target="#modalNuevo">
+    <i class="fa-solid fa-plus-circle"></i> Nuevo administrador
+  </button>
+</div>
+<p class="text-muted">Los supervisores gestionan cuentas de administrador. La contraseña debe tener al menos 6 caracteres.</p>
+
+<div class="row g-3">
+  {% for u in usuarios %}
+  <div class="col-12 col-md-6 col-xl-4">
+    <div class="card bg-dark border-secondary h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="fw-bold text-white fs-5"><i class="fa-solid fa-user me-2 text-warning"></i>{{ u.username }}</div>
+            <div class="text-muted small">{{ u.nombre }}</div>
+          </div>
+          {% if u.rol == 'supervisor' %}
+          <span class="badge bg-warning text-dark"><i class="fa-solid fa-star me-1"></i>Supervisor</span>
+          {% else %}
+          <span class="badge bg-secondary"><i class="fa-solid fa-user-gear me-1"></i>Admin</span>
+          {% endif %}
+        </div>
+        <div class="mt-2 small text-muted">
+          <i class="fa-regular fa-calendar me-1"></i>{{ u.creado_en.strftime('%d/%m/%Y %H:%M') if u.creado_en else '' }}
+          {% if not u.activo %}<span class="badge bg-danger ms-1">Inactivo</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button type="button" class="btn btn-outline-warning btn-tap btn-editar" data-id="{{ u.id }}" data-username="{{ u.username }}" data-nombre="{{ u.nombre }}" data-rol="{{ u.rol }}" data-activo="{{ u.activo|lower }}">
+            <i class="fa-solid fa-pen"></i> Editar
+          </button>
+          {% if u.rol != 'supervisor' %}
+          <button type="button" class="btn btn-outline-danger btn-tap btn-eliminar" data-id="{{ u.id }}" data-user="{{ u.username }}">
+            <i class="fa-solid fa-trash"></i> Eliminar
+          </button>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Modal nuevo -->
+<div class="modal fade" id="modalNuevo" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title"><i class="fa-solid fa-plus-circle text-warning me-2"></i>Nuevo administrador</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <div class="mb-2">
+          <label class="form-label">Usuario</label>
+          <input type="text" class="form-control" id="nuevoUsername" required maxlength="80" autocomplete="off">
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Nombre visible</label>
+          <input type="text" class="form-control" id="nuevoNombre" maxlength="120" placeholder="Opcional">
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Contraseña</label>
+          <input type="password" class="form-control" id="nuevoPassword" required minlength="6" autocomplete="new-password">
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnCrearAdmin"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal editar -->
+<div class="modal fade" id="modalEditar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title"><i class="fa-solid fa-pen text-warning me-2"></i>Editar usuario</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <input type="hidden" id="editId">
+        <div class="mb-2">
+          <label class="form-label">Usuario</label>
+          <input type="text" class="form-control" id="editUsername" disabled>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Nombre visible</label>
+          <input type="text" class="form-control" id="editNombre" maxlength="120">
+        </div>
+        <div class="mb-2" id="wrapActivo">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="editActivo">
+            <label class="form-check-label" for="editActivo">Cuenta activa</label>
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Nueva contraseña (opcional)</label>
+          <input type="password" class="form-control" id="editPassword" minlength="6" autocomplete="new-password" placeholder="Dejar vacío para no cambiar">
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnGuardarEdit"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  document.getElementById('btnCrearAdmin').addEventListener('click', async function () {
+    const username = document.getElementById('nuevoUsername').value.trim();
+    const nombre = document.getElementById('nuevoNombre').value.trim();
+    const password = document.getElementById('nuevoPassword').value;
+    try {
+      await window.AppIndustrial.fetchJson('{{ url_for("administradores.api_crear") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username, nombre: nombre || username, password: password })
+      });
+      window.AppIndustrial.toast('Administrador creado', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  const modalEditar = new bootstrap.Modal(document.getElementById('modalEditar'));
+  document.querySelectorAll('.btn-editar').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById('editId').value = this.getAttribute('data-id');
+      document.getElementById('editUsername').value = this.getAttribute('data-username');
+      document.getElementById('editNombre').value = this.getAttribute('data-nombre');
+      const rol = this.getAttribute('data-rol');
+      const activo = this.getAttribute('data-activo') === 'true';
+      document.getElementById('editActivo').checked = activo;
+      document.getElementById('editPassword').value = '';
+      const wrap = document.getElementById('wrapActivo');
+      const esSuper = rol === 'supervisor';
+      wrap.style.display = esSuper ? 'none' : '';
+      modalEditar.show();
+    });
+  });
+
+  document.getElementById('btnGuardarEdit').addEventListener('click', async function () {
+    const id = document.getElementById('editId').value;
+    const nombre = document.getElementById('editNombre').value.trim();
+    const password = document.getElementById('editPassword').value;
+    const wrap = document.getElementById('wrapActivo');
+    const body = { nombre: nombre };
+    if (wrap.style.display !== 'none') body.activo = document.getElementById('editActivo').checked;
+    if (password.length) body.password = password;
+    try {
+      await window.AppIndustrial.fetchJson('/administradores/api/' + id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      window.AppIndustrial.toast('Usuario actualizado', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  document.querySelectorAll('.btn-eliminar').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const id = this.getAttribute('data-id');
+      const u = this.getAttribute('data-user');
+      if (!confirm('¿Eliminar al administrador "' + u + '"?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/administradores/api/' + id, { method: 'DELETE' });
+        window.AppIndustrial.toast('Eliminado', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

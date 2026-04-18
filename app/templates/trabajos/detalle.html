@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}{{ trabajo.equipo_nombre }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
+  <div class="d-flex align-items-center gap-3 min-w-0">
+    <div class="equipo-icon flex-shrink-0"><i class="fa-solid fa-industry"></i></div>
+    <div class="min-w-0">
+      <h1 class="h4 text-white text-truncate mb-1">{{ trabajo.equipo_nombre }}</h1>
+      {% if trabajo.estado == 'pendiente' %}
+      <span class="estado-pill pendiente"><i class="fa-solid fa-clock"></i> Pendiente</span>
+      {% elif trabajo.estado == 'en_proceso' %}
+      <span class="estado-pill en_proceso"><i class="fa-solid fa-tools"></i> En proceso</span>
+      {% else %}
+      <span class="estado-pill finalizado"><i class="fa-solid fa-check-circle"></i> Finalizado</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-light btn-tap" href="{{ url_for('dashboard') }}"><i class="fa-solid fa-arrow-left"></i> Panel</a>
+    <a class="btn btn-outline-warning btn-tap" href="{{ url_for('trabajos.form_editar', trabajo_id=trabajo.id) }}"><i class="fa-solid fa-pen"></i> Editar</a>
+  </div>
+</div>
+
+{% if trabajo.descripcion %}
+<div class="card bg-dark border-secondary mb-3">
+  <div class="card-body">
+    <div class="small text-uppercase text-muted fw-bold mb-1"><i class="fa-solid fa-align-left me-1"></i> Descripción</div>
+    <div class="text-white-50">{{ trabajo.descripcion }}</div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card bg-dark border-secondary border-start border-3 {% if trabajo.estado == 'finalizado' %}border-success{% else %}border-warning{% endif %} mb-3">
+  <div class="card-body py-3">
+    <div class="row g-2 small">
+      <div class="col-md-4">
+        <span class="text-muted text-uppercase fw-bold"><i class="fa-solid fa-play me-1 text-warning"></i> Registro</span>
+        <div class="text-white">{{ trabajo.creado_en.strftime('%d/%m/%Y %H:%M') if trabajo.creado_en else '—' }}</div>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted text-uppercase fw-bold"><i class="fa-solid fa-flag-checkered me-1 text-success"></i> Cierre</span>
+        <div class="text-white">{% if trabajo.finalizado_en %}{{ trabajo.finalizado_en.strftime('%d/%m/%Y %H:%M') }}{% else %}—{% endif %}</div>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted text-uppercase fw-bold"><i class="fa-solid fa-stopwatch me-1 text-info"></i> Duración total</span>
+        <div class="text-white fw-bold">{% if trabajo.estado == 'finalizado' %}{{ trabajo|duracion_tarea }}{% else %}Pendiente de cierre{% endif %}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card bg-dark border-secondary h-100">
+      <div class="card-header border-secondary d-flex align-items-center justify-content-between">
+        <span class="fw-bold text-white"><i class="fa-solid fa-chart-line text-warning me-2"></i>Controles</span>
+      </div>
+      <div class="card-body form-industrial">
+        <form id="formControl" class="mb-3">
+          <div class="mb-2">
+            <label class="form-label">Tipo</label>
+            <input type="text" class="form-control" id="ctrlTipo" placeholder="Ej. Temperatura rodamiento" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Valor</label>
+            <input type="text" class="form-control" id="ctrlValor" placeholder="Ej. 62 °C">
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Notas</label>
+            <input type="text" class="form-control" id="ctrlNotas" placeholder="Opcional">
+          </div>
+          <button type="submit" class="btn btn-amber btn-tap w-100"><i class="fa-solid fa-plus-circle"></i> Registrar control</button>
+        </form>
+        <div id="listaControles" class="d-flex flex-column gap-2">
+          {% for c in controles %}
+          <div class="border border-secondary rounded p-2 d-flex justify-content-between align-items-start gap-2" data-cid="{{ c.id }}">
+            <div>
+              <div class="fw-bold text-white"><i class="fa-solid fa-chart-line text-warning me-1"></i>{{ c.tipo }}</div>
+              {% if c.valor %}<div class="small text-info">{{ c.valor }}</div>{% endif %}
+              {% if c.notas %}<div class="small text-muted">{{ c.notas }}</div>{% endif %}
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger btn-borrar-ctrl" data-id="{{ c.id }}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          {% else %}
+          <div class="text-muted small" id="sinControles">Sin controles aún.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card bg-dark border-secondary h-100">
+      <div class="card-header border-secondary fw-bold text-white">
+        <i class="fa-solid fa-camera text-warning me-2"></i>Fotos
+      </div>
+      <div class="card-body">
+        <div class="d-grid mb-3">
+          <button type="button" class="btn btn-warning text-dark btn-tap py-3 fs-5" id="btnTomarFoto">
+            <i class="fa-solid fa-camera"></i> Tomar Foto
+          </button>
+          <input type="file" id="inputFotoDetalle" accept="image/*" capture="environment" class="camera-input-hidden" aria-hidden="true">
+        </div>
+        <div class="row row-cols-3 g-2" id="galeriaFotos">
+          {% for f in fotos %}
+          <div class="col position-relative foto-item" data-fid="{{ f.id }}">
+            <img src="{{ url_for('static', filename=f.ruta_relativa) }}" class="photo-thumb w-100" alt="Foto">
+            <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 btn-borrar-foto" data-id="{{ f.id }}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          {% endfor %}
+        </div>
+        {% if fotos|length == 0 %}
+        <div class="text-muted small text-center py-2" id="sinFotos">Sin fotos aún.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card bg-dark border-secondary mt-3">
+  <div class="card-body d-flex flex-wrap gap-2 align-items-center justify-content-between">
+    <span class="text-muted"><i class="fa-solid fa-arrows-rotate me-1"></i> Cambiar estado rápido</span>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-danger btn-tap btn-estado" data-estado="pendiente"><i class="fa-solid fa-clock"></i> Pendiente</button>
+      <button type="button" class="btn btn-outline-warning btn-tap btn-estado" data-estado="en_proceso"><i class="fa-solid fa-tools"></i> En proceso</button>
+      <button type="button" class="btn btn-success btn-tap btn-estado" data-estado="finalizado"><i class="fa-solid fa-check-circle"></i> Finalizado</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const trabajoId = {{ trabajo.id }};
+
+  document.getElementById('btnTomarFoto').addEventListener('click', function () {
+    document.getElementById('inputFotoDetalle').click();
+  });
+
+  document.getElementById('inputFotoDetalle').addEventListener('change', async function () {
+    if (!this.files || !this.files[0]) return;
+    const fd = new FormData();
+    fd.append('trabajo_id', trabajoId);
+    fd.append('file', this.files[0]);
+    try {
+      const res = await fetch('{{ url_for("fotos.upload") }}', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Error');
+      window.AppIndustrial.toast('Foto subida', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+    this.value = '';
+  });
+
+  document.getElementById('formControl').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    const tipo = document.getElementById('ctrlTipo').value.trim();
+    const valor = document.getElementById('ctrlValor').value.trim();
+    const notas = document.getElementById('ctrlNotas').value.trim();
+    try {
+      await window.AppIndustrial.fetchJson('{{ url_for("controles.api_crear") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trabajo_id: trabajoId, tipo: tipo, valor: valor, notas: notas })
+      });
+      window.AppIndustrial.toast('Control registrado', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  document.querySelectorAll('.btn-borrar-ctrl').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const id = this.getAttribute('data-id');
+      if (!confirm('¿Eliminar control?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/controles/api/' + id, { method: 'DELETE' });
+        window.AppIndustrial.toast('Control eliminado', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+
+  document.querySelectorAll('.btn-borrar-foto').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const id = this.getAttribute('data-id');
+      if (!confirm('¿Eliminar foto?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/fotos/api/' + id, { method: 'DELETE' });
+        window.AppIndustrial.toast('Foto eliminada', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+
+  document.querySelectorAll('.btn-estado').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const est = this.getAttribute('data-estado');
+      try {
+        await window.AppIndustrial.fetchJson('/trabajos/api/' + trabajoId + '/estado', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ estado: est })
+        });
+        window.AppIndustrial.toast('Estado actualizado', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

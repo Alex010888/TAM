@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}Registro de tareas{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
+  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-clipboard-list text-warning me-2"></i>Registro de tareas</h1>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-amber btn-tap" data-bs-toggle="modal" data-bs-target="#modalNuevaTarea" {% if not turnos %}disabled title="Cree un turno primero"{% endif %}>
+      <i class="fa-solid fa-plus-circle"></i> Nueva tarea
+    </button>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-wrench"></i> Panel</a>
+  </div>
+</div>
+
+<div class="input-group input-group-lg mb-3">
+  <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
+  <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroTareas" placeholder="Buscar por equipo, turno o descripción…" aria-label="Buscar tareas">
+</div>
+
+{% if not turnos %}
+<div class="alert alert-warning d-flex align-items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i> Cree al menos un turno para poder registrar tareas.</div>
+{% endif %}
+<div class="row g-3" id="gridTareas">
+  {% for t in trabajos %}
+  {% set turno = t.turno %}
+  <article class="col-12 col-md-6 col-xl-4 tarea-card job-card estado-{{ t.estado }} p-3 h-100 d-flex flex-column"
+    data-busca="{{ (t.equipo_nombre ~ ' ' ~ (turno.nombre if turno else '') ~ ' ' ~ (t.descripcion or ''))|lower }}">
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+      <div class="min-w-0">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="equipo-icon flex-shrink-0" style="width:2.5rem;height:2.5rem;font-size:1.1rem;"><i class="fa-solid fa-industry"></i></span>
+          <h2 class="h6 text-white text-truncate mb-0">{{ t.equipo_nombre }}</h2>
+        </div>
+        <div class="small text-muted"><i class="fa-solid fa-clock me-1"></i>{{ turno.nombre if turno else '—' }} · {{ turno.fecha.strftime('%d/%m/%Y') if turno and turno.fecha else '' }}</div>
+      </div>
+      {% if t.estado == 'pendiente' %}
+      <span class="estado-pill pendiente flex-shrink-0"><i class="fa-solid fa-clock"></i></span>
+      {% elif t.estado == 'en_proceso' %}
+      <span class="estado-pill en_proceso flex-shrink-0"><i class="fa-solid fa-tools"></i></span>
+      {% else %}
+      <span class="estado-pill finalizado flex-shrink-0"><i class="fa-solid fa-check-circle"></i></span>
+      {% endif %}
+    </div>
+    {% if t.descripcion %}
+    <p class="small text-muted flex-grow-1 mb-3">{{ t.descripcion[:160] }}{% if t.descripcion|length > 160 %}…{% endif %}</p>
+    {% else %}
+    <div class="flex-grow-1"></div>
+    {% endif %}
+    <div class="small text-muted mb-1">
+      <i class="fa-solid fa-calendar me-1"></i>Act.: {{ t.actualizado_en.strftime('%d/%m/%Y %H:%M') if t.actualizado_en else '' }}
+    </div>
+    {% if t.estado == 'finalizado' %}
+    <div class="small text-success mb-2"><i class="fa-solid fa-stopwatch me-1"></i><strong>Duración:</strong> {{ t|duracion_tarea }}</div>
+    {% endif %}
+    <div class="row g-2 mt-auto">
+      <div class="col-4">
+        <a class="btn btn-outline-light btn-tap w-100 px-1" href="{{ url_for('trabajos.detalle', trabajo_id=t.id) }}" title="Ver"><i class="fa-solid fa-eye"></i></a>
+      </div>
+      <div class="col-4">
+        <button type="button" class="btn btn-outline-warning btn-tap w-100 px-1 btn-editar-tarea" data-id="{{ t.id }}" title="Editar"><i class="fa-solid fa-pen"></i></button>
+      </div>
+      <div class="col-4">
+        <button type="button" class="btn btn-outline-danger btn-tap w-100 px-1 btn-borrar-tarea" data-id="{{ t.id }}" data-equipo="{{ t.equipo_nombre|e }}" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    </div>
+  </article>
+  {% else %}
+  <div class="col-12 empty-state">No hay tareas registradas.</div>
+  {% endfor %}
+</div>
+
+<!-- Modal nueva -->
+<div class="modal fade" id="modalNuevaTarea" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title"><i class="fa-solid fa-plus-circle text-warning me-2"></i>Nueva tarea</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-clock text-warning me-1"></i> Turno</label>
+          <select class="form-select" id="nuevoTurnoId" required>
+            <option value="">— Seleccione —</option>
+            {% for tr in turnos %}
+            <option value="{{ tr.id }}" {% if tr.activo %}selected{% endif %}>{{ tr.nombre }} ({{ tr.fecha.strftime('%d/%m/%Y') }}){% if tr.activo %} · activo{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-industry text-warning me-1"></i> Equipo</label>
+          <input type="text" class="form-control" id="nuevoEquipo" required maxlength="200" placeholder="Nombre del equipo">
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-align-left text-warning me-1"></i> Descripción</label>
+          <textarea class="form-control" id="nuevoDesc" rows="3" placeholder="Detalle del trabajo…"></textarea>
+        </div>
+        <div class="mb-0">
+          <label class="form-label"><i class="fa-solid fa-flag text-warning me-1"></i> Estado inicial</label>
+          <select class="form-select" id="nuevoEstado">
+            <option value="pendiente">Pendiente</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="finalizado">Finalizado</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnCrearTarea"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal editar -->
+<div class="modal fade" id="modalEditarTarea" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title"><i class="fa-solid fa-pen text-warning me-2"></i>Editar tarea</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <input type="hidden" id="editTareaId">
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-clock text-warning me-1"></i> Turno</label>
+          <select class="form-select" id="editTurnoId">
+            {% for tr in turnos %}
+            <option value="{{ tr.id }}">{{ tr.nombre }} ({{ tr.fecha.strftime('%d/%m/%Y') }}){% if tr.activo %} · activo{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-industry text-warning me-1"></i> Equipo</label>
+          <input type="text" class="form-control" id="editEquipo" required maxlength="200">
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-align-left text-warning me-1"></i> Descripción</label>
+          <textarea class="form-control" id="editDesc" rows="3"></textarea>
+        </div>
+        <div class="mb-0">
+          <label class="form-label"><i class="fa-solid fa-flag text-warning me-1"></i> Estado</label>
+          <select class="form-select" id="editEstado">
+            <option value="pendiente">Pendiente</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="finalizado">Finalizado</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnGuardarTarea"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var filtro = document.getElementById('filtroTareas');
+  if (filtro) {
+    filtro.addEventListener('input', function () {
+      var q = this.value.trim().toLowerCase();
+      document.querySelectorAll('.tarea-card').forEach(function (el) {
+        var hay = (el.getAttribute('data-busca') || '');
+        el.style.display = !q || hay.indexOf(q) !== -1 ? '' : 'none';
+      });
+    });
+  }
+
+  document.getElementById('btnCrearTarea').addEventListener('click', async function () {
+    var turnoId = parseInt(document.getElementById('nuevoTurnoId').value, 10);
+    var equipo = document.getElementById('nuevoEquipo').value.trim();
+    var desc = document.getElementById('nuevoDesc').value.trim();
+    var estado = document.getElementById('nuevoEstado').value;
+    if (!turnoId) {
+      window.AppIndustrial.toast('Seleccione un turno', 'warning');
+      return;
+    }
+    if (!equipo) {
+      window.AppIndustrial.toast('Indique el equipo', 'warning');
+      return;
+    }
+    try {
+      await window.AppIndustrial.fetchJson('{{ url_for("trabajos.api_crear") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          turno_id: turnoId,
+          equipo_nombre: equipo,
+          descripcion: desc || null,
+          estado: estado
+        })
+      });
+      window.AppIndustrial.toast('Tarea creada', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  var modalEditar = new bootstrap.Modal(document.getElementById('modalEditarTarea'));
+  document.querySelectorAll('.btn-editar-tarea').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var id = this.getAttribute('data-id');
+      try {
+        var data = await window.AppIndustrial.fetchJson('/trabajos/api/' + id);
+        var tr = data.trabajo;
+        document.getElementById('editTareaId').value = id;
+        document.getElementById('editTurnoId').value = String(tr.turno_id);
+        document.getElementById('editEquipo').value = tr.equipo_nombre || '';
+        document.getElementById('editDesc').value = tr.descripcion || '';
+        document.getElementById('editEstado').value = tr.estado;
+        modalEditar.show();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+
+  document.getElementById('btnGuardarTarea').addEventListener('click', async function () {
+    var id = document.getElementById('editTareaId').value;
+    var body = {
+      turno_id: parseInt(document.getElementById('editTurnoId').value, 10),
+      equipo_nombre: document.getElementById('editEquipo').value.trim(),
+      descripcion: document.getElementById('editDesc').value.trim() || null,
+      estado: document.getElementById('editEstado').value
+    };
+    try {
+      await window.AppIndustrial.fetchJson('/trabajos/api/' + id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      window.AppIndustrial.toast('Tarea actualizada', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  document.querySelectorAll('.btn-borrar-tarea').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var id = this.getAttribute('data-id');
+      var eq = this.getAttribute('data-equipo');
+      if (!confirm('¿Eliminar la tarea "' + eq + '"? Se borrarán controles y fotos asociados.')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/trabajos/api/' + id, { method: 'DELETE' });
+        window.AppIndustrial.toast('Tarea eliminada', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

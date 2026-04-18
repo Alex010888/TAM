@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{% if trabajo %}Editar{% else %}Nuevo{% endif %} trabajo{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8 col-xl-6">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h1 class="h4 text-white mb-0">
+        <i class="fa-solid fa-plus-circle text-warning me-2"></i>
+        {% if trabajo %}Editar trabajo{% else %}Nuevo trabajo{% endif %}
+      </h1>
+      <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-arrow-left"></i> Volver</a>
+    </div>
+    {% if not turno_activo and not trabajo %}
+    <div class="alert alert-warning d-flex align-items-center gap-2">
+      <i class="fa-solid fa-clock fa-lg"></i>
+      <span>No hay turno activo. Cree o active un turno desde el panel.</span>
+    </div>
+    {% endif %}
+    <div class="card bg-dark border-secondary form-industrial">
+      <div class="card-body p-3 p-md-4">
+        <form id="formTrabajo">
+          <input type="hidden" id="trabajoId" value="{{ trabajo.id if trabajo else '' }}">
+          <div class="mb-3">
+            <label class="form-label"><i class="fa-solid fa-industry me-1 text-warning"></i> Equipo</label>
+            <input type="text" class="form-control" id="equipoNombre" required maxlength="200"
+              value="{{ trabajo.equipo_nombre if trabajo else '' }}" placeholder="Ej. Bomba condensado #2">
+          </div>
+          <div class="mb-3">
+            <label class="form-label"><i class="fa-solid fa-align-left me-1 text-warning"></i> Descripción</label>
+            <textarea class="form-control" id="descripcion" rows="4" placeholder="Trabajo a realizar…">{{ trabajo.descripcion if trabajo else '' }}</textarea>
+          </div>
+          {% if trabajo %}
+          <div class="mb-3">
+            <label class="form-label"><i class="fa-solid fa-flag me-1 text-warning"></i> Estado</label>
+            <select class="form-select" id="estado">
+              <option value="pendiente" {% if trabajo.estado == 'pendiente' %}selected{% endif %}>Pendiente</option>
+              <option value="en_proceso" {% if trabajo.estado == 'en_proceso' %}selected{% endif %}>En proceso</option>
+              <option value="finalizado" {% if trabajo.estado == 'finalizado' %}selected{% endif %}>Finalizado</option>
+            </select>
+          </div>
+          {% endif %}
+          <div class="d-grid gap-2">
+            <button type="submit" class="btn btn-amber btn-tap" id="btnSubmitTrabajo">
+              <i class="fa-solid fa-floppy-disk"></i> Guardar
+            </button>
+            {% if trabajo %}
+            <button type="button" class="btn btn-outline-danger btn-tap" id="btnEliminarTrabajo">
+              <i class="fa-solid fa-trash"></i> Eliminar trabajo
+            </button>
+            {% endif %}
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const turnoId = {{ turno_activo.id if turno_activo else 'null' }};
+  const form = document.getElementById('formTrabajo');
+  if (!form) return;
+  form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    const id = document.getElementById('trabajoId').value;
+    const equipo = document.getElementById('equipoNombre').value.trim();
+    const descripcion = document.getElementById('descripcion').value.trim();
+    const estadoEl = document.getElementById('estado');
+    try {
+      if (id) {
+        const body = { equipo_nombre: equipo, descripcion: descripcion };
+        if (estadoEl) body.estado = estadoEl.value;
+        await window.AppIndustrial.fetchJson('/trabajos/api/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        window.AppIndustrial.toast('Trabajo actualizado', 'success');
+      } else {
+        if (!turnoId) {
+          window.AppIndustrial.toast('Active un turno primero', 'warning');
+          return;
+        }
+        await window.AppIndustrial.fetchJson('/trabajos/api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            turno_id: turnoId,
+            equipo_nombre: equipo,
+            descripcion: descripcion,
+            estado: 'pendiente'
+          })
+        });
+        window.AppIndustrial.toast('Trabajo creado', 'success');
+      }
+      window.location.href = '{{ url_for("dashboard") }}';
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+  const btnDel = document.getElementById('btnEliminarTrabajo');
+  if (btnDel) {
+    btnDel.addEventListener('click', async function () {
+      const id = document.getElementById('trabajoId').value;
+      if (!id || !confirm('¿Eliminar este trabajo?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/trabajos/api/' + id, { method: 'DELETE' });
+        window.AppIndustrial.toast('Eliminado', 'success');
+        window.location.href = '{{ url_for("dashboard") }}';
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

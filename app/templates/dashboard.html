@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}Panel de turno{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-12">
+    <div class="turno-hero d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3">
+      <div>
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <span class="badge badge-live rounded-pill px-3 py-2"><i class="fa-solid fa-industry me-1"></i> TURNO</span>
+          {% if turno_activo %}
+          <span class="text-white fw-bold fs-5">{{ turno_activo.nombre }}</span>
+          {% else %}
+          <span class="text-warning fw-bold fs-5">Sin turno activo</span>
+          {% endif %}
+        </div>
+        {% if turno_activo %}
+        <div class="text-muted small"><i class="fa-regular fa-calendar me-1"></i>{{ turno_activo.fecha.strftime('%d/%m/%Y') }}</div>
+        {% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 w-100 w-md-auto">
+        <button type="button" class="btn btn-amber btn-tap flex-grow-1 flex-md-grow-0" data-bs-toggle="modal" data-bs-target="#modalNuevoTurno">
+          <i class="fa-solid fa-plus-circle"></i> Nuevo turno
+        </button>
+        <a class="btn btn-outline-light btn-tap flex-grow-1 flex-md-grow-0" href="{{ url_for('turnos.lista_turnos') }}">
+          <i class="fa-solid fa-clock"></i> Gestionar
+        </a>
+        <a class="btn btn-outline-warning btn-tap flex-grow-1 flex-md-grow-0" href="{{ url_for('trabajos.form_nuevo') }}">
+          <i class="fa-solid fa-wrench"></i> Nuevo trabajo
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex align-items-center justify-content-between mb-2">
+  <h2 class="section-title mb-0"><i class="fa-solid fa-wrench me-2 text-warning"></i>Trabajos del turno</h2>
+  <div class="input-group input-group-lg" style="max-width: 280px;">
+    <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
+    <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroTrabajos" placeholder="Buscar equipo…" aria-label="Buscar">
+  </div>
+</div>
+
+{% if not turno_activo %}
+<div class="empty-state card border-secondary bg-transparent">
+  <div class="card-body">
+    <i class="fa-solid fa-clock"></i>
+    <p class="mb-3">Activa un turno para cargar trabajos en campo.</p>
+    <button type="button" class="btn btn-amber btn-tap" data-bs-toggle="modal" data-bs-target="#modalNuevoTurno">
+      <i class="fa-solid fa-plus-circle"></i> Crear y activar turno
+    </button>
+  </div>
+</div>
+{% elif trabajos|length == 0 %}
+<div class="empty-state card border-secondary bg-transparent">
+  <div class="card-body">
+    <i class="fa-solid fa-industry"></i>
+    <p class="mb-3">No hay trabajos en este turno.</p>
+    <a class="btn btn-amber btn-tap" href="{{ url_for('trabajos.form_nuevo') }}">
+      <i class="fa-solid fa-plus-circle"></i> Nuevo trabajo
+    </a>
+  </div>
+</div>
+{% else %}
+<div class="grid-jobs" id="listaTrabajos">
+  {% for t in trabajos %}
+  <article class="job-card p-3 estado-{{ t.estado }} h-100 d-flex flex-column" data-equipo="{{ t.equipo_nombre|lower }}">
+    <div class="d-flex gap-3 mb-3">
+      <div class="equipo-icon flex-shrink-0"><i class="fa-solid fa-industry"></i></div>
+      <div class="flex-grow-1 min-w-0">
+        <h3 class="h5 text-white text-truncate mb-1">{{ t.equipo_nombre }}</h3>
+        {% if t.estado == 'pendiente' %}
+        <span class="estado-pill pendiente"><i class="fa-solid fa-clock"></i> Pendiente</span>
+        {% elif t.estado == 'en_proceso' %}
+        <span class="estado-pill en_proceso"><i class="fa-solid fa-tools"></i> En proceso</span>
+        {% else %}
+        <span class="estado-pill finalizado"><i class="fa-solid fa-check-circle"></i> Finalizado</span>
+        {% endif %}
+      </div>
+    </div>
+    {% if t.descripcion %}
+    <p class="small text-muted flex-grow-1 mb-2">{{ t.descripcion[:120] }}{% if t.descripcion|length > 120 %}…{% endif %}</p>
+    {% endif %}
+    {% if t.estado == 'finalizado' %}
+    <div class="small text-success mb-2"><i class="fa-solid fa-stopwatch me-1"></i><strong>Duración:</strong> {{ t|duracion_tarea }}</div>
+    {% endif %}
+    <div class="row g-2 mt-auto">
+      <div class="col-12 col-sm-4">
+        <a class="btn btn-outline-light w-100 btn-tap btn-ver-trabajo" href="{{ url_for('trabajos.detalle', trabajo_id=t.id) }}" data-id="{{ t.id }}">
+          <i class="fa-solid fa-eye"></i> Ver
+        </a>
+      </div>
+      <div class="col-12 col-sm-4">
+        <button type="button" class="btn btn-warning text-dark w-100 btn-tap btn-foto-trabajo" data-id="{{ t.id }}">
+          <i class="fa-solid fa-camera"></i> Foto
+        </button>
+        <input type="file" accept="image/*" capture="environment" class="camera-input-hidden" id="cam-{{ t.id }}" data-trabajo="{{ t.id }}">
+      </div>
+      <div class="col-12 col-sm-4">
+        <button type="button" class="btn btn-success w-100 btn-tap btn-finalizar-trabajo" data-id="{{ t.id }}" {% if t.estado == 'finalizado' %}disabled{% endif %}>
+          <i class="fa-solid fa-check-circle"></i> Finalizar
+        </button>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Modal nuevo turno -->
+<div class="modal fade" id="modalNuevoTurno" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title"><i class="fa-solid fa-plus-circle text-warning me-2"></i>Nuevo turno</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <div class="mb-3">
+          <label class="form-label">Nombre del turno</label>
+          <input type="text" class="form-control" id="turnoNombre" placeholder="Ej. Mañana — Molinos">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Fecha</label>
+          <input type="date" class="form-control" id="turnoFecha">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Notas (opcional)</label>
+          <textarea class="form-control" id="turnoNotas" rows="2" placeholder="Observaciones de arranque…"></textarea>
+        </div>
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" id="turnoActivar" checked>
+          <label class="form-check-label" for="turnoActivar">Activar este turno al guardar</label>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnGuardarTurno"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const filtro = document.getElementById('filtroTrabajos');
+  if (filtro) {
+    filtro.addEventListener('input', function () {
+      const q = this.value.trim().toLowerCase();
+      document.querySelectorAll('#listaTrabajos .job-card').forEach(function (card) {
+        const name = (card.getAttribute('data-equipo') || '');
+        card.style.display = !q || name.indexOf(q) !== -1 ? '' : 'none';
+      });
+    });
+  }
+
+  document.querySelectorAll('.btn-foto-trabajo').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const id = this.getAttribute('data-id');
+      var inp = document.getElementById('cam-' + id);
+      if (inp) inp.click();
+    });
+  });
+
+  document.querySelectorAll('input.camera-input-hidden').forEach(function (inp) {
+    inp.addEventListener('change', async function () {
+      if (!this.files || !this.files[0]) return;
+      const tid = this.getAttribute('data-trabajo');
+      const fd = new FormData();
+      fd.append('trabajo_id', tid);
+      fd.append('file', this.files[0]);
+      try {
+        const res = await fetch('{{ url_for("fotos.upload") }}', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Error al subir');
+        window.AppIndustrial.toast('Foto guardada correctamente', 'success');
+      } catch (e) {
+        window.AppIndustrial.toast(e.message || 'Error', 'danger');
+      }
+      this.value = '';
+    });
+  });
+
+  document.querySelectorAll('.btn-finalizar-trabajo').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const id = this.getAttribute('data-id');
+      if (!confirm('¿Marcar este trabajo como finalizado?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/trabajos/api/' + id + '/estado', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ estado: 'finalizado' })
+        });
+        window.AppIndustrial.toast('Trabajo finalizado', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
+
+  document.querySelectorAll('.btn-ver-trabajo').forEach(function (a) {
+    a.addEventListener('click', async function (ev) {
+      ev.preventDefault();
+      const id = this.getAttribute('data-id');
+      const dest = this.getAttribute('href');
+      try {
+        await window.AppIndustrial.fetchJson('/trabajos/api/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ estado: 'en_proceso' })
+        });
+      } catch (err) { /* seguir al detalle igualmente */ }
+      window.location.href = dest;
+    });
+  });
+
+  const hoy = new Date().toISOString().slice(0, 10);
+  const fechaInp = document.getElementById('turnoFecha');
+  if (fechaInp && !fechaInp.value) fechaInp.value = hoy;
+
+  const btnGuardarTurno = document.getElementById('btnGuardarTurno');
+  if (btnGuardarTurno) {
+    btnGuardarTurno.addEventListener('click', async function () {
+      const nombre = document.getElementById('turnoNombre').value.trim();
+      const fecha = document.getElementById('turnoFecha').value;
+      const notas = document.getElementById('turnoNotas').value.trim();
+      const activar = document.getElementById('turnoActivar').checked;
+      if (!nombre) {
+        window.AppIndustrial.toast('Indique nombre del turno', 'warning');
+        return;
+      }
+      try {
+        await window.AppIndustrial.fetchJson('{{ url_for("turnos.api_crear") }}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre: nombre, fecha: fecha, notas: notas, activar: activar })
+        });
+        window.AppIndustrial.toast('Turno guardado', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

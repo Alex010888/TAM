@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Historial{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-clock-rotate-left text-warning me-2"></i>Historial de trabajos</h1>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-wrench"></i> Panel</a>
+</div>
+<div class="input-group input-group-lg mb-3" style="max-width: 100%;">
+  <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
+  <input type="search" class="form-control bg-dark text-white border-secondary" id="buscaHist" placeholder="Buscar por equipo…">
+</div>
+<div id="histList">
+  {% for t in trabajos %}
+  <div class="history-row d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2" data-equipo="{{ t.equipo_nombre|lower }}">
+    <div class="d-flex align-items-center gap-3 min-w-0">
+      <div class="equipo-icon flex-shrink-0"><i class="fa-solid fa-industry"></i></div>
+      <div class="min-w-0">
+        <div class="fw-bold text-white text-truncate">{{ t.equipo_nombre }}</div>
+        <div class="small text-muted">Actualizado: {{ t.actualizado_en.strftime('%d/%m/%Y %H:%M') if t.actualizado_en else '' }}{% if t.estado == 'finalizado' %} · <span class="text-success"><i class="fa-solid fa-stopwatch me-1"></i>{{ t|duracion_tarea }}</span>{% endif %}</div>
+      </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 w-100 w-md-auto justify-content-md-end">
+      {% if t.estado == 'pendiente' %}
+      <span class="estado-pill pendiente"><i class="fa-solid fa-clock"></i> Pendiente</span>
+      {% elif t.estado == 'en_proceso' %}
+      <span class="estado-pill en_proceso"><i class="fa-solid fa-tools"></i> En proceso</span>
+      {% else %}
+      <span class="estado-pill finalizado"><i class="fa-solid fa-check-circle"></i> Finalizado</span>
+      {% endif %}
+      <a class="btn btn-outline-warning btn-tap" href="{{ url_for('trabajos.detalle', trabajo_id=t.id) }}"><i class="fa-solid fa-eye"></i> Ver</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var inp = document.getElementById('buscaHist');
+  if (!inp) return;
+  inp.addEventListener('input', function () {
+    var q = this.value.trim().toLowerCase();
+    document.querySelectorAll('#histList .history-row').forEach(function (row) {
+      var n = row.getAttribute('data-equipo') || '';
+      row.style.display = !q || n.indexOf(q) !== -1 ? '' : 'none';
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Informe{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-file-lines text-warning me-2"></i>Informe resumido</h1>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-wrench"></i> Panel</a>
+</div>
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="stat-box h-100">
+      <div class="text-muted small text-uppercase fw-bold mb-1"><i class="fa-solid fa-clock me-1"></i> Turnos registrados</div>
+      <h3 class="text-warning">{{ total_turnos }}</h3>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-box h-100">
+      <div class="text-muted small text-uppercase fw-bold mb-1"><i class="fa-solid fa-wrench me-1"></i> Trabajos totales</div>
+      <h3 class="text-white">{{ total_trabajos }}</h3>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-box h-100">
+      <div class="text-muted small text-uppercase fw-bold mb-2"><i class="fa-solid fa-chart-line me-1"></i> Por estado</div>
+      <div class="d-flex flex-column gap-2">
+        <div class="d-flex justify-content-between align-items-center estado-pill pendiente w-100">
+          <span><i class="fa-solid fa-clock me-1"></i>Pendiente</span>
+          <strong>{{ por_estado.pendiente }}</strong>
+        </div>
+        <div class="d-flex justify-content-between align-items-center estado-pill en_proceso w-100">
+          <span><i class="fa-solid fa-tools me-1"></i>En proceso</span>
+          <strong>{{ por_estado.en_proceso }}</strong>
+        </div>
+        <div class="d-flex justify-content-between align-items-center estado-pill finalizado w-100">
+          <span><i class="fa-solid fa-check-circle me-1"></i>Finalizado</span>
+          <strong>{{ por_estado.finalizado }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
