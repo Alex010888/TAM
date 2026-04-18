@@ -16,13 +16,13 @@ def login_required(f):
 
 
 def supervisor_required(f):
-    """Solo rol supervisor (gestión de administradores)."""
+    """Gestión de cuentas: supervisores y administradores (mismos permisos)."""
 
     @wraps(f)
     def wrapped(*args, **kwargs):
         if not session.get("user_id"):
             return redirect(url_for("auth.login", next=request.url))
-        if session.get("rol") != "supervisor":
+        if session.get("rol") not in ("supervisor", "administrador"):
             abort(403)
         return f(*args, **kwargs)
 

@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """CRUD de mecánicos y ayudantes por turno."""
 from flask import jsonify, render_template, request
+from sqlalchemy.orm import joinedload
 
 from app.blueprints.personal import bp
 from app.extensions import db
-from app.models import Ayudante, Mecanico, Turno
+from app.models import Ayudante, Mecanico, Turno, TurnoSupervisor, Usuario
 
 
 def _turno_o_404(turno_id):
@@ -21,6 +22,7 @@ def index():
     turno_actual = Turno.query.get(turno_id) if turno_id else None
     mecanicos = []
     ayudantes = []
+    supervisores_turno = []
     if turno_actual:
         mecanicos = (
             Mecanico.query.filter_by(turno_id=turno_actual.id)
@@ -32,12 +34,19 @@ def index():
             .order_by(Ayudante.activo.desc(), Ayudante.nombre)
             .all()
         )
+        supervisores_turno = (
+            TurnoSupervisor.query.filter_by(turno_id=turno_actual.id)
+            .options(joinedload(TurnoSupervisor.usuario))
+            .order_by(TurnoSupervisor.creado_en.asc())
+            .all()
+        )
     return render_template(
         "personal/index.html",
         turnos=turnos,
         turno_actual=turno_actual,
         mecanicos=mecanicos,
         ayudantes=ayudantes,
+        supervisores_turno=supervisores_turno,
     )
 
 
@@ -151,5 +160,86 @@ def api_ayudantes_actualizar(aid):
 def api_ayudantes_eliminar(aid):
     a = Ayudante.query.get_or_404(aid)
     db.session.delete(a)
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+# --- Supervisores de turno (usuarios admin / supervisor del sistema) ---
+
+
+def _usuario_puede_supervisar_turno(u):
+    return u and u.activo and u.rol in (
+        Usuario.ROL_ADMINISTRADOR,
+        Usuario.ROL_SUPERVISOR,
+    )
+
+
+@bp.route("/api/usuarios-supervision", methods=["GET"])
+def api_usuarios_supervision():
+    """Lista usuarios del sistema que pueden asignarse como supervisores de turno."""
+    q = (
+        Usuario.query.filter(Usuario.activo.is_(True))
+        .filter(
+            Usuario.rol.in_(
+                (Usuario.ROL_ADMINISTRADOR, Usuario.ROL_SUPERVISOR),
+            )
+        )
+        .order_by(Usuario.nombre)
+        .all()
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "items": [
+                {
+                    "id": u.id,
+                    "nombre": u.nombre,
+                    "username": u.username,
+                    "rol": u.rol,
+                }
+                for u in q
+            ],
+        }
+    )
+
+
+@bp.route("/api/supervisores-turno", methods=["GET"])
+def api_supervisores_turno_lista():
+    tid = request.args.get("turno_id", type=int)
+    if not tid:
+        return jsonify({"ok": True, "items": []})
+    items = (
+        TurnoSupervisor.query.filter_by(turno_id=tid)
+        .order_by(TurnoSupervisor.creado_en.asc())
+        .all()
+    )
+    return jsonify({"ok": True, "items": [s.to_dict() for s in items]})
+
+
+@bp.route("/api/supervisores-turno", methods=["POST"])
+def api_supervisores_turno_crear():
+    data = request.get_json(silent=True) or {}
+    tid = data.get("turno_id")
+    uid = data.get("usuario_id")
+    if not tid or not uid:
+        return jsonify({"ok": False, "error": "turno_id y usuario_id requeridos"}), 400
+    _turno_o_404(int(tid))
+    u = Usuario.query.get(int(uid))
+    if not _usuario_puede_supervisar_turno(u):
+        return jsonify({"ok": False, "error": "Usuario no válido para supervisión"}), 400
+    if TurnoSupervisor.query.filter_by(
+        turno_id=int(tid), usuario_id=int(uid)
+    ).first():
+        return jsonify({"ok": False, "error": "Ese usuario ya está asignado"}), 400
+    s = TurnoSupervisor(turno_id=int(tid), usuario_id=int(uid))
+    db.session.add(s)
+    db.session.commit()
+    return jsonify({"ok": True, "item": s.to_dict()})
+
+
+@bp.route("/api/supervisores-turno/<int:sid>", methods=["DELETE"])
+def api_supervisores_turno_eliminar(sid):
+    s = TurnoSupervisor.query.get_or_404(sid)
+    db.session.delete(s)
     db.session.commit()
     return jsonify({"ok": True})

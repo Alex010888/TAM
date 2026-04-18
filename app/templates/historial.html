@@ -7,16 +7,19 @@
 </div>
 <div class="input-group input-group-lg mb-3" style="max-width: 100%;">
   <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
-  <input type="search" class="form-control bg-dark text-white border-secondary" id="buscaHist" placeholder="Buscar por equipo…">
+  <input type="search" class="form-control bg-dark text-white border-secondary" id="buscaHist" placeholder="Búsqueda en vivo: equipo, personal, estado…" autocomplete="off" spellcheck="false">
 </div>
 <div id="histList">
   {% for t in trabajos %}
-  <div class="history-row d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2" data-equipo="{{ t.equipo_nombre|lower }}">
+  <div class="history-row d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2" data-equipo="{{ t.equipo_nombre|lower }}" data-busca="{{ (t.equipo_nombre ~ ' ' ~ (t.mecanico.nombre if t.mecanico else '') ~ ' ' ~ (t.ayudante.nombre if t.ayudante else '') ~ ' ' ~ t.estado ~ ' ' ~ (t.actualizado_en.strftime('%d/%m/%Y') if t.actualizado_en else ''))|lower }}">
     <div class="d-flex align-items-center gap-3 min-w-0">
       <div class="equipo-icon flex-shrink-0"><i class="fa-solid fa-industry"></i></div>
       <div class="min-w-0">
         <div class="fw-bold text-white text-truncate">{{ t.equipo_nombre }}</div>
         <div class="small text-muted">Actualizado: {{ t.actualizado_en.strftime('%d/%m/%Y %H:%M') if t.actualizado_en else '' }}{% if t.estado == 'finalizado' %} · <span class="text-success"><i class="fa-solid fa-stopwatch me-1"></i>{{ t|duracion_tarea }}</span>{% endif %}</div>
+        {% if t.mecanico or t.ayudante %}
+        <div class="small mt-1">{% if t.mecanico %}<i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i>{{ t.mecanico.nombre }}{% endif %}{% if t.mecanico and t.ayudante %} · {% endif %}{% if t.ayudante %}<i class="fa-solid fa-people-carry-box text-warning me-1"></i>{{ t.ayudante.nombre }}{% endif %}</div>
+        {% endif %}
       </div>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2 w-100 w-md-auto justify-content-md-end">
@@ -32,19 +35,18 @@
   </div>
   {% endfor %}
 </div>
+<div id="histSinCoincidencias" class="alert alert-secondary border-secondary text-white-50 d-none mb-0" role="status">Ningún trabajo coincide con la búsqueda.</div>
 {% endblock %}
 {% block extra_js %}
 <script>
 (function () {
-  var inp = document.getElementById('buscaHist');
-  if (!inp) return;
-  inp.addEventListener('input', function () {
-    var q = this.value.trim().toLowerCase();
-    document.querySelectorAll('#histList .history-row').forEach(function (row) {
-      var n = row.getAttribute('data-equipo') || '';
-      row.style.display = !q || n.indexOf(q) !== -1 ? '' : 'none';
+  if (window.AppIndustrial.attachLiveSearch) {
+    window.AppIndustrial.attachLiveSearch({
+      input: 'buscaHist',
+      rowSelector: '#histList .history-row',
+      emptyHintId: 'histSinCoincidencias'
     });
-  });
+  }
 })();
 </script>
 {% endblock %}

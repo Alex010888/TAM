@@ -13,7 +13,7 @@
 
 <div class="input-group input-group-lg mb-3">
   <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
-  <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroTareas" placeholder="Buscar por equipo, turno o descripción…" aria-label="Buscar tareas">
+  <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroTareas" placeholder="Búsqueda en vivo: equipo, turno, descripción, mecánico…" aria-label="Buscar tareas" autocomplete="off" spellcheck="false">
 </div>
 
 {% if not turnos %}
@@ -23,7 +23,7 @@
   {% for t in trabajos %}
   {% set turno = t.turno %}
   <article class="col-12 col-md-6 col-xl-4 tarea-card job-card estado-{{ t.estado }} p-3 h-100 d-flex flex-column"
-    data-busca="{{ (t.equipo_nombre ~ ' ' ~ (turno.nombre if turno else '') ~ ' ' ~ (t.descripcion or ''))|lower }}">
+    data-busca="{{ (t.equipo_nombre ~ ' ' ~ (turno.nombre if turno else '') ~ ' ' ~ (t.descripcion or '') ~ ' ' ~ (t.mecanico.nombre if t.mecanico else '') ~ ' ' ~ (t.ayudante.nombre if t.ayudante else ''))|lower }}">
     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
       <div class="min-w-0">
         <div class="d-flex align-items-center gap-2 mb-1">
@@ -41,9 +41,16 @@
       {% endif %}
     </div>
     {% if t.descripcion %}
-    <p class="small text-muted flex-grow-1 mb-3">{{ t.descripcion[:160] }}{% if t.descripcion|length > 160 %}…{% endif %}</p>
+    <p class="small text-muted flex-grow-1 mb-2">{{ t.descripcion[:160] }}{% if t.descripcion|length > 160 %}…{% endif %}</p>
     {% else %}
     <div class="flex-grow-1"></div>
+    {% endif %}
+    {% if t.mecanico or t.ayudante %}
+    <div class="small text-white-50 mb-2">
+      {% if t.mecanico %}<i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i>{{ t.mecanico.nombre }}{% endif %}
+      {% if t.mecanico and t.ayudante %} · {% endif %}
+      {% if t.ayudante %}<i class="fa-solid fa-people-carry-box text-warning me-1"></i>{{ t.ayudante.nombre }}{% endif %}
+    </div>
     {% endif %}
     <div class="small text-muted mb-1">
       <i class="fa-solid fa-calendar me-1"></i>Act.: {{ t.actualizado_en.strftime('%d/%m/%Y %H:%M') if t.actualizado_en else '' }}
@@ -94,13 +101,21 @@
           <label class="form-label"><i class="fa-solid fa-align-left text-warning me-1"></i> Descripción</label>
           <textarea class="form-control" id="nuevoDesc" rows="3" placeholder="Detalle del trabajo…"></textarea>
         </div>
-        <div class="mb-0">
+        <div class="mb-3">
           <label class="form-label"><i class="fa-solid fa-flag text-warning me-1"></i> Estado inicial</label>
           <select class="form-select" id="nuevoEstado">
             <option value="pendiente">Pendiente</option>
             <option value="en_proceso">En proceso</option>
             <option value="finalizado">Finalizado</option>
           </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i> Mecánico</label>
+          <select class="form-select" id="nuevoMecanicoId"><option value="">— Sin asignar —</option></select>
+        </div>
+        <div class="mb-0">
+          <label class="form-label"><i class="fa-solid fa-people-carry-box text-warning me-1"></i> Ayudante</label>
+          <select class="form-select" id="nuevoAyudanteId"><option value="">— Sin asignar —</option></select>
         </div>
       </div>
       <div class="modal-footer border-secondary">
@@ -137,13 +152,21 @@
           <label class="form-label"><i class="fa-solid fa-align-left text-warning me-1"></i> Descripción</label>
           <textarea class="form-control" id="editDesc" rows="3"></textarea>
         </div>
-        <div class="mb-0">
+        <div class="mb-3">
           <label class="form-label"><i class="fa-solid fa-flag text-warning me-1"></i> Estado</label>
           <select class="form-select" id="editEstado">
             <option value="pendiente">Pendiente</option>
             <option value="en_proceso">En proceso</option>
             <option value="finalizado">Finalizado</option>
           </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i> Mecánico</label>
+          <select class="form-select" id="editMecanicoId"><option value="">— Sin asignar —</option></select>
+        </div>
+        <div class="mb-0">
+          <label class="form-label"><i class="fa-solid fa-people-carry-box text-warning me-1"></i> Ayudante</label>
+          <select class="form-select" id="editAyudanteId"><option value="">— Sin asignar —</option></select>
         </div>
       </div>
       <div class="modal-footer border-secondary">
@@ -158,22 +181,58 @@
 {% block extra_js %}
 <script>
 (function () {
-  var filtro = document.getElementById('filtroTareas');
-  if (filtro) {
-    filtro.addEventListener('input', function () {
-      var q = this.value.trim().toLowerCase();
-      document.querySelectorAll('.tarea-card').forEach(function (el) {
-        var hay = (el.getAttribute('data-busca') || '');
-        el.style.display = !q || hay.indexOf(q) !== -1 ? '' : 'none';
-      });
+  function fillSelect(sel, items, selectedId) {
+    sel.innerHTML = '<option value="">— Sin asignar —</option>';
+    (items || []).forEach(function (x) {
+      var o = document.createElement('option');
+      o.value = x.id;
+      o.textContent = x.nombre;
+      if (selectedId != null && String(x.id) === String(selectedId)) o.selected = true;
+      sel.appendChild(o);
     });
   }
+
+  async function cargarPersonalTurno(turnoId, selMec, selAyu, valMec, valAyu) {
+    if (!turnoId) return;
+    var rm = await fetch('/personal/api/mecanicos?turno_id=' + turnoId + '&solo_activos=1');
+    var jm = await rm.json();
+    var ra = await fetch('/personal/api/ayudantes?turno_id=' + turnoId + '&solo_activos=1');
+    var ja = await ra.json();
+    fillSelect(selMec, jm.items, valMec);
+    fillSelect(selAyu, ja.items, valAyu);
+  }
+
+  if (window.AppIndustrial.attachLiveSearch) {
+    window.AppIndustrial.attachLiveSearch({
+      input: 'filtroTareas',
+      rowSelector: '#gridTareas .tarea-card'
+    });
+  }
+
+  var selNuevoTurno = document.getElementById('nuevoTurnoId');
+  if (selNuevoTurno) {
+    selNuevoTurno.addEventListener('change', function () {
+      var tid = parseInt(this.value, 10);
+      cargarPersonalTurno(tid, document.getElementById('nuevoMecanicoId'), document.getElementById('nuevoAyudanteId'), null, null);
+    });
+  }
+  document.getElementById('modalNuevaTarea').addEventListener('shown.bs.modal', function () {
+    var tid = parseInt(document.getElementById('nuevoTurnoId').value, 10);
+    if (tid) cargarPersonalTurno(tid, document.getElementById('nuevoMecanicoId'), document.getElementById('nuevoAyudanteId'), null, null);
+  });
+
+  document.getElementById('editTurnoId').addEventListener('change', function () {
+    var tid = parseInt(this.value, 10);
+    cargarPersonalTurno(tid, document.getElementById('editMecanicoId'), document.getElementById('editAyudanteId'), null, null);
+  });
 
   document.getElementById('btnCrearTarea').addEventListener('click', async function () {
     var turnoId = parseInt(document.getElementById('nuevoTurnoId').value, 10);
     var equipo = document.getElementById('nuevoEquipo').value.trim();
     var desc = document.getElementById('nuevoDesc').value.trim();
     var estado = document.getElementById('nuevoEstado').value;
+    var mid = document.getElementById('nuevoMecanicoId').value ? parseInt(document.getElementById('nuevoMecanicoId').value, 10) : null;
+    var aid = document.getElementById('nuevoAyudanteId').value ? parseInt(document.getElementById('nuevoAyudanteId').value, 10) : null;
     if (!turnoId) {
       window.AppIndustrial.toast('Seleccione un turno', 'warning');
       return;
@@ -190,7 +249,9 @@
           turno_id: turnoId,
           equipo_nombre: equipo,
           descripcion: desc || null,
-          estado: estado
+          estado: estado,
+          mecanico_id: mid,
+          ayudante_id: aid
         })
       });
       window.AppIndustrial.toast('Tarea creada', 'success');
@@ -212,6 +273,13 @@
         document.getElementById('editEquipo').value = tr.equipo_nombre || '';
         document.getElementById('editDesc').value = tr.descripcion || '';
         document.getElementById('editEstado').value = tr.estado;
+        await cargarPersonalTurno(
+          parseInt(document.getElementById('editTurnoId').value, 10),
+          document.getElementById('editMecanicoId'),
+          document.getElementById('editAyudanteId'),
+          tr.mecanico_id,
+          tr.ayudante_id
+        );
         modalEditar.show();
       } catch (e) {
         window.AppIndustrial.toast(e.message, 'danger');
@@ -225,7 +293,9 @@
       turno_id: parseInt(document.getElementById('editTurnoId').value, 10),
       equipo_nombre: document.getElementById('editEquipo').value.trim(),
       descripcion: document.getElementById('editDesc').value.trim() || null,
-      estado: document.getElementById('editEstado').value
+      estado: document.getElementById('editEstado').value,
+      mecanico_id: document.getElementById('editMecanicoId').value ? parseInt(document.getElementById('editMecanicoId').value, 10) : null,
+      ayudante_id: document.getElementById('editAyudanteId').value ? parseInt(document.getElementById('editAyudanteId').value, 10) : null
     };
     try {
       await window.AppIndustrial.fetchJson('/trabajos/api/' + id, {
@@ -244,7 +314,7 @@
     btn.addEventListener('click', async function () {
       var id = this.getAttribute('data-id');
       var eq = this.getAttribute('data-equipo');
-      if (!confirm('¿Eliminar la tarea "' + eq + '"? Se borrarán controles y fotos asociados.')) return;
+      if (!confirm('¿Eliminar la tarea "' + eq + '"? Se borrarán insumos registrados y fotos asociadas.')) return;
       try {
         await window.AppIndustrial.fetchJson('/trabajos/api/' + id, { method: 'DELETE' });
         window.AppIndustrial.toast('Tarea eliminada', 'success');

@@ -9,6 +9,42 @@ from config import Config
 from app.extensions import db
 
 
+def _ensure_turno_supervisor_column():
+    """Añade supervisor_turno a ing_turnos si falta."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(db.engine)
+    try:
+        cols = [c["name"] for c in insp.get_columns("ing_turnos")]
+    except Exception:
+        return
+    if "supervisor_turno" in cols:
+        return
+    db.session.execute(
+        text(
+            "ALTER TABLE ing_turnos ADD COLUMN supervisor_turno VARCHAR(200) NULL"
+        )
+    )
+    db.session.commit()
+
+
+def _ensure_turno_franja_column():
+    """Añade franja (diurno/tarde/nocturno) a ing_turnos si falta."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(db.engine)
+    try:
+        cols = [c["name"] for c in insp.get_columns("ing_turnos")]
+    except Exception:
+        return
+    if "franja" in cols:
+        return
+    db.session.execute(
+        text("ALTER TABLE ing_turnos ADD COLUMN franja VARCHAR(20) NULL")
+    )
+    db.session.commit()
+
+
 def _ensure_trabajo_personal_columns():
     """Añade mecanico_id / ayudante_id si la tabla ya existía sin ellas."""
     from sqlalchemy import inspect, text
@@ -129,11 +165,18 @@ def create_app(config_class=Config):
     @app.route("/")
     def dashboard():
         """Vista principal tipo app: turno + trabajos del turno activo."""
-        from sqlalchemy.orm import joinedload
+        from sqlalchemy.orm import joinedload, selectinload
 
-        from app.models import Turno, Trabajo
+        from app.models import Turno, Trabajo, TurnoSupervisor
 
-        turno_activo = Turno.query.filter_by(activo=True).order_by(Turno.id.desc()).first()
+        turno_activo = (
+            Turno.query.options(
+                selectinload(Turno.turno_supervisores).joinedload(TurnoSupervisor.usuario)
+            )
+            .filter_by(activo=True)
+            .order_by(Turno.id.desc())
+            .first()
+        )
         trabajos = []
         if turno_activo:
             trabajos = (
@@ -159,13 +202,17 @@ def create_app(config_class=Config):
 
     @app.route("/historial")
     def historial():
-        from sqlalchemy.orm import joinedload
+        from sqlalchemy.orm import joinedload, selectinload
 
-        from app.models import Trabajo
+        from app.models import Trabajo, Turno, TurnoSupervisor
 
         lista = (
             Trabajo.query.options(
-                joinedload(Trabajo.mecanico), joinedload(Trabajo.ayudante)
+                joinedload(Trabajo.mecanico),
+                joinedload(Trabajo.ayudante),
+                joinedload(Trabajo.turno).selectinload(Turno.turno_supervisores).joinedload(
+                    TurnoSupervisor.usuario
+                ),
             )
             .order_by(Trabajo.actualizado_en.desc())
             .limit(200)
@@ -175,7 +222,10 @@ def create_app(config_class=Config):
 
     @app.route("/informe")
     def informe():
-        from app.models import Trabajo, Turno
+        from sqlalchemy import desc
+        from sqlalchemy.orm import joinedload, selectinload
+
+        from app.models import FotoTrabajo, Trabajo, Turno, TurnoSupervisor
 
         total_turnos = Turno.query.count()
         total_trabajos = Trabajo.query.count()
@@ -184,11 +234,34 @@ def create_app(config_class=Config):
             "en_proceso": Trabajo.query.filter_by(estado=Trabajo.ESTADO_EN_PROCESO).count(),
             "finalizado": Trabajo.query.filter_by(estado=Trabajo.ESTADO_FINALIZADO).count(),
         }
+        trabajos_informe = (
+            Trabajo.query.options(
+                joinedload(Trabajo.turno).selectinload(Turno.turno_supervisores).joinedload(
+                    TurnoSupervisor.usuario
+                ),
+                joinedload(Trabajo.mecanico),
+                joinedload(Trabajo.ayudante),
+            )
+            .order_by(Trabajo.actualizado_en.desc())
+            .limit(400)
+            .all()
+        )
+        portada_fotos = {}
+        tids = [j.id for j in trabajos_informe]
+        if tids:
+            for foto in (
+                FotoTrabajo.query.filter(FotoTrabajo.trabajo_id.in_(tids))
+                .order_by(FotoTrabajo.trabajo_id, desc(FotoTrabajo.creado_en))
+                .all()
+            ):
+                portada_fotos.setdefault(foto.trabajo_id, foto)
         return render_template(
             "informe.html",
             total_turnos=total_turnos,
             total_trabajos=total_trabajos,
             por_estado=por_estado,
+            trabajos_informe=trabajos_informe,
+            portada_fotos=portada_fotos,
         )
 
     @app.cli.command("init-db")
@@ -197,6 +270,9 @@ def create_app(config_class=Config):
         with app.app_context():
             db.create_all()
             _ensure_finalizado_en_column()
+            _ensure_trabajo_personal_columns()
+            _ensure_turno_supervisor_column()
+            _ensure_turno_franja_column()
             _ensure_usuario_alex()
             print("Tablas creadas correctamente. Usuario supervisor: Alex / admin123")
 
@@ -206,6 +282,9 @@ def create_app(config_class=Config):
         with app.app_context():
             db.create_all()
             _ensure_finalizado_en_column()
+            _ensure_trabajo_personal_columns()
+            _ensure_turno_supervisor_column()
+            _ensure_turno_franja_column()
             _ensure_usuario_alex()
             print("Usuario Alex listo (supervisor, contraseña admin123).")
 
@@ -214,11 +293,21 @@ def create_app(config_class=Config):
         """Datos de ejemplo: un turno activo y trabajos en distintos estados."""
         from datetime import date, timedelta
 
-        from app.models import Trabajo, Turno
+        from app.models import (
+            Ayudante,
+            Mecanico,
+            Trabajo,
+            Turno,
+            TurnoSupervisor,
+            Usuario,
+        )
 
         with app.app_context():
             db.create_all()
             _ensure_finalizado_en_column()
+            _ensure_trabajo_personal_columns()
+            _ensure_turno_supervisor_column()
+            _ensure_turno_franja_column()
             if Turno.query.first():
                 print("Ya existen datos. Omitiendo seed.")
                 return
@@ -226,15 +315,23 @@ def create_app(config_class=Config):
                 nombre="Mañana — Línea evaporación",
                 fecha=date.today(),
                 notas="Turno demo",
+                supervisor_turno="Ing. Roberto Méndez",
+                franja=Turno.FRANJA_DIURNO,
                 activo=True,
             )
             db.session.add(t)
+            db.session.flush()
+            me = Mecanico(turno_id=t.id, nombre="Carlos Rivas", activo=True)
+            ay = Ayudante(turno_id=t.id, nombre="Luis Pérez", activo=True)
+            db.session.add_all([me, ay])
             db.session.flush()
             w1 = Trabajo(
                 turno_id=t.id,
                 equipo_nombre="Molino #3",
                 descripcion="Revisión rodamiento lado libre",
                 estado=Trabajo.ESTADO_EN_PROCESO,
+                mecanico_id=me.id,
+                ayudante_id=ay.id,
             )
             w2 = Trabajo(
                 turno_id=t.id,
@@ -252,6 +349,9 @@ def create_app(config_class=Config):
             db.session.flush()
             if w3.creado_en:
                 w3.finalizado_en = w3.creado_en + timedelta(hours=2, minutes=35)
+            alex = Usuario.query.filter_by(username="Alex").first()
+            if alex:
+                db.session.add(TurnoSupervisor(turno_id=t.id, usuario_id=alex.id))
             db.session.commit()
             print("Seed demo insertado.")
 

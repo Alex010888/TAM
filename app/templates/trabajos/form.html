@@ -29,6 +29,25 @@
             <label class="form-label"><i class="fa-solid fa-align-left me-1 text-warning"></i> Descripción</label>
             <textarea class="form-control" id="descripcion" rows="4" placeholder="Trabajo a realizar…">{{ trabajo.descripcion if trabajo else '' }}</textarea>
           </div>
+          <div class="mb-3">
+            <label class="form-label"><i class="fa-solid fa-screwdriver-wrench me-1 text-warning"></i> Mecánico</label>
+            <select class="form-select" id="mecanicoId">
+              <option value="">— Sin asignar —</option>
+              {% for m in mecanicos %}
+              <option value="{{ m.id }}" {% if trabajo and trabajo.mecanico_id == m.id %}selected{% endif %}>{{ m.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label"><i class="fa-solid fa-people-carry-box me-1 text-warning"></i> Ayudante</label>
+            <select class="form-select" id="ayudanteId">
+              <option value="">— Sin asignar —</option>
+              {% for a in ayudantes %}
+              <option value="{{ a.id }}" {% if trabajo and trabajo.ayudante_id == a.id %}selected{% endif %}>{{ a.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <p class="small text-muted mb-3">El personal se toma del turno de la tarea. Créelo en <a href="{{ url_for('personal.index') }}" class="link-warning">Personal por turno</a>.</p>
           {% if trabajo %}
           <div class="mb-3">
             <label class="form-label"><i class="fa-solid fa-flag me-1 text-warning"></i> Estado</label>
@@ -67,10 +86,14 @@
     const equipo = document.getElementById('equipoNombre').value.trim();
     const descripcion = document.getElementById('descripcion').value.trim();
     const estadoEl = document.getElementById('estado');
+    const mecEl = document.getElementById('mecanicoId');
+    const ayuEl = document.getElementById('ayudanteId');
     try {
       if (id) {
         const body = { equipo_nombre: equipo, descripcion: descripcion };
         if (estadoEl) body.estado = estadoEl.value;
+        if (mecEl) body.mecanico_id = mecEl.value ? parseInt(mecEl.value, 10) : null;
+        if (ayuEl) body.ayudante_id = ayuEl.value ? parseInt(ayuEl.value, 10) : null;
         await window.AppIndustrial.fetchJson('/trabajos/api/' + id, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -89,7 +112,9 @@
             turno_id: turnoId,
             equipo_nombre: equipo,
             descripcion: descripcion,
-            estado: 'pendiente'
+            estado: 'pendiente',
+            mecanico_id: mecEl && mecEl.value ? parseInt(mecEl.value, 10) : null,
+            ayudante_id: ayuEl && ayuEl.value ? parseInt(ayuEl.value, 10) : null
           })
         });
         window.AppIndustrial.toast('Trabajo creado', 'success');

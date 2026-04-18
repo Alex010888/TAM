@@ -15,6 +15,15 @@
         </div>
         {% if turno_activo %}
         <div class="text-muted small"><i class="fa-regular fa-calendar me-1"></i>{{ turno_activo.fecha.strftime('%d/%m/%Y') }}</div>
+        <div class="mt-1"><span class="badge {{ turno_activo.franja_badge_class }}"><i class="fa-solid {{ turno_activo.franja_icono }} me-1"></i>{{ turno_activo.franja_etiqueta }}</span></div>
+        {% if turno_activo.turno_supervisores %}
+        <div class="small text-warning mt-1"><i class="fa-solid fa-user-shield me-1"></i><strong>Supervisión (cuenta):</strong>
+          {% for st in turno_activo.turno_supervisores %}{% if st.usuario %}{{ st.usuario.nombre }}{% if st.usuario.username %} <span class="text-muted">({{ st.usuario.username }})</span>{% endif %}{% if not loop.last %}, {% endif %}{% endif %}{% endfor %}
+        </div>
+        {% endif %}
+        {% if turno_activo.supervisor_turno %}
+        <div class="small text-info mt-1"><i class="fa-solid fa-note-sticky me-1"></i><strong>Nota sup. turno:</strong> {{ turno_activo.supervisor_turno }}</div>
+        {% endif %}
         {% endif %}
       </div>
       <div class="d-flex flex-wrap gap-2 w-100 w-md-auto">
@@ -36,7 +45,7 @@
   <h2 class="section-title mb-0"><i class="fa-solid fa-wrench me-2 text-warning"></i>Trabajos del turno</h2>
   <div class="input-group input-group-lg" style="max-width: 280px;">
     <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
-    <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroTrabajos" placeholder="Buscar equipo…" aria-label="Buscar">
+    <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroTrabajos" placeholder="Búsqueda en vivo (equipo, descripción, personal…)" aria-label="Buscar" autocomplete="off" spellcheck="false">
   </div>
 </div>
 
@@ -63,7 +72,7 @@
 {% else %}
 <div class="grid-jobs" id="listaTrabajos">
   {% for t in trabajos %}
-  <article class="job-card p-3 estado-{{ t.estado }} h-100 d-flex flex-column" data-equipo="{{ t.equipo_nombre|lower }}">
+  <article class="job-card p-3 estado-{{ t.estado }} h-100 d-flex flex-column" data-equipo="{{ t.equipo_nombre|lower }}" data-busca="{{ (t.equipo_nombre ~ ' ' ~ (t.descripcion or '') ~ ' ' ~ (t.mecanico.nombre if t.mecanico else '') ~ ' ' ~ (t.ayudante.nombre if t.ayudante else '') ~ ' ' ~ t.estado)|lower }}">
     <div class="d-flex gap-3 mb-3">
       <div class="equipo-icon flex-shrink-0"><i class="fa-solid fa-industry"></i></div>
       <div class="flex-grow-1 min-w-0">
@@ -74,6 +83,13 @@
         <span class="estado-pill en_proceso"><i class="fa-solid fa-tools"></i> En proceso</span>
         {% else %}
         <span class="estado-pill finalizado"><i class="fa-solid fa-check-circle"></i> Finalizado</span>
+        {% endif %}
+        {% if t.mecanico or t.ayudante %}
+        <div class="small text-muted mt-2">
+          {% if t.mecanico %}<span><i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i>{{ t.mecanico.nombre }}</span>{% endif %}
+          {% if t.mecanico and t.ayudante %} · {% endif %}
+          {% if t.ayudante %}<span><i class="fa-solid fa-people-carry-box text-warning me-1"></i>{{ t.ayudante.nombre }}</span>{% endif %}
+        </div>
         {% endif %}
       </div>
     </div>
@@ -124,6 +140,18 @@
           <input type="date" class="form-control" id="turnoFecha">
         </div>
         <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-sun text-warning me-1"></i> Jornada en que se realizan los trabajos</label>
+          <select class="form-select" id="turnoFranja">
+            <option value="diurno">Diurno (mañana / día)</option>
+            <option value="tarde">Tarde</option>
+            <option value="nocturno">Nocturno</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label"><i class="fa-solid fa-user-tie text-warning me-1"></i> Supervisor de turno (nombre)</label>
+          <input type="text" class="form-control" id="turnoSupervisor" maxlength="200" placeholder="Ej. Ing. Juan Pérez">
+        </div>
+        <div class="mb-3">
           <label class="form-label">Notas (opcional)</label>
           <textarea class="form-control" id="turnoNotas" rows="2" placeholder="Observaciones de arranque…"></textarea>
         </div>
@@ -144,14 +172,10 @@
 {% block extra_js %}
 <script>
 (function () {
-  const filtro = document.getElementById('filtroTrabajos');
-  if (filtro) {
-    filtro.addEventListener('input', function () {
-      const q = this.value.trim().toLowerCase();
-      document.querySelectorAll('#listaTrabajos .job-card').forEach(function (card) {
-        const name = (card.getAttribute('data-equipo') || '');
-        card.style.display = !q || name.indexOf(q) !== -1 ? '' : 'none';
-      });
+  if (window.AppIndustrial.attachLiveSearch) {
+    window.AppIndustrial.attachLiveSearch({
+      input: 'filtroTrabajos',
+      rowSelector: '#listaTrabajos .job-card'
     });
   }
 
@@ -226,6 +250,7 @@
       const nombre = document.getElementById('turnoNombre').value.trim();
       const fecha = document.getElementById('turnoFecha').value;
       const notas = document.getElementById('turnoNotas').value.trim();
+      const supervisor = document.getElementById('turnoSupervisor').value.trim();
       const activar = document.getElementById('turnoActivar').checked;
       if (!nombre) {
         window.AppIndustrial.toast('Indique nombre del turno', 'warning');
@@ -235,7 +260,14 @@
         await window.AppIndustrial.fetchJson('{{ url_for("turnos.api_crear") }}', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nombre: nombre, fecha: fecha, notas: notas, activar: activar })
+          body: JSON.stringify({
+            nombre: nombre,
+            fecha: fecha,
+            notas: notas,
+            supervisor_turno: supervisor || null,
+            franja: document.getElementById('turnoFranja').value,
+            activar: activar
+          })
         });
         window.AppIndustrial.toast('Turno guardado', 'success');
         location.reload();

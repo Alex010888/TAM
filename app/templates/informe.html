@@ -1,11 +1,40 @@
 {% extends "base.html" %}
 {% block title %}Informe{% endblock %}
+{% block extra_css %}
+<style>
+  .informe-foto-thumb {
+    width: 88px;
+    height: 66px;
+    object-fit: cover;
+    border-radius: 0.35rem;
+    vertical-align: middle;
+    display: block;
+  }
+  .informe-foto-btn {
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: zoom-in;
+    line-height: 0;
+    border-radius: 0.4rem;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+  }
+  .informe-foto-btn:hover {
+    box-shadow: 0 0 0 2px var(--bs-warning);
+    transform: scale(1.02);
+  }
+  .informe-foto-btn:focus-visible {
+    outline: 2px solid var(--bs-warning);
+    outline-offset: 2px;
+  }
+</style>
+{% endblock %}
 {% block content %}
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <h1 class="h4 text-white mb-0"><i class="fa-solid fa-file-lines text-warning me-2"></i>Informe resumido</h1>
   <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-wrench"></i> Panel</a>
 </div>
-<div class="row g-3">
+<div class="row g-3 mb-4">
   <div class="col-md-4">
     <div class="stat-box h-100">
       <div class="text-muted small text-uppercase fw-bold mb-1"><i class="fa-solid fa-clock me-1"></i> Turnos registrados</div>
@@ -38,4 +67,174 @@
     </div>
   </div>
 </div>
+
+<h2 class="section-title mb-3"><i class="fa-solid fa-table-list text-warning me-2"></i>Detalle por tarea</h2>
+<p class="text-muted small mb-3">Supervisores de turno (admins del sistema asignados al turno y/o texto libre). <strong>Jornada</strong>: diurno (mañana/día), tarde o nocturno — se guarda al crear el turno o se infiere por el nombre si es un turno antiguo.</p>
+
+<div class="input-group input-group-lg mb-3" style="max-width: 100%;">
+  <span class="input-group-text bg-dark border-secondary text-warning"><i class="fa-solid fa-search"></i></span>
+  <input type="search" class="form-control bg-dark text-white border-secondary" id="filtroInforme" placeholder="Búsqueda en vivo: turno, jornada, equipo, descripción, supervisor, mecánico…" aria-label="Filtrar informe" autocomplete="off" spellcheck="false">
+</div>
+
+<div class="card bg-dark border-secondary overflow-hidden">
+  <div class="table-responsive">
+    <table id="tablaInforme" class="table table-dark table-hover table-striped mb-0 align-middle">
+      <thead class="table-secondary text-dark">
+        <tr>
+          <th scope="col"><i class="fa-solid fa-clock me-1"></i>Turno</th>
+          <th scope="col"><i class="fa-solid fa-sun me-1"></i>Jornada</th>
+          <th scope="col"><i class="fa-solid fa-user-tie me-1"></i>Supervisor turno</th>
+          <th scope="col"><i class="fa-solid fa-industry me-1"></i>Equipo</th>
+          <th scope="col" style="min-width: 200px;"><i class="fa-solid fa-align-left me-1"></i>Descripción del trabajo</th>
+          <th scope="col" class="text-center"><i class="fa-solid fa-camera me-1"></i>Foto</th>
+          <th scope="col"><i class="fa-solid fa-flag me-1"></i>Estado</th>
+          <th scope="col"><i class="fa-solid fa-screwdriver-wrench me-1"></i>Mecánico</th>
+          <th scope="col"><i class="fa-solid fa-people-carry-box me-1"></i>Ayudante</th>
+          <th scope="col"><i class="fa-solid fa-stopwatch me-1"></i>Duración</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for job in trabajos_informe %}
+        {% set tr = job.turno %}
+        {% set _bus = namespace(s=(job.equipo_nombre ~ ' ' ~ (tr.nombre if tr else '') ~ ' ' ~ (tr.fecha.strftime('%d/%m/%Y') if tr and tr.fecha else '') ~ ' ' ~ (tr.franja_etiqueta if tr else '') ~ ' ' ~ (job.descripcion or '') ~ ' ' ~ job.estado ~ ' ' ~ (job.mecanico.nombre if job.mecanico else '') ~ ' ' ~ (job.ayudante.nombre if job.ayudante else '') ~ ' ' ~ (tr.supervisor_turno if tr else ''))) %}
+        {% if tr %}{% for st in tr.turno_supervisores %}{% if st.usuario %}{% set _bus.s = _bus.s ~ ' ' ~ st.usuario.nombre ~ ' ' ~ st.usuario.username %}{% endif %}{% endfor %}{% endif %}
+        <tr class="informe-fila" data-busca="{{ _bus.s|lower }}">
+          <td>
+            <div class="fw-bold text-white">{{ tr.nombre if tr else '—' }}</div>
+            <div class="small text-muted">{{ tr.fecha.strftime('%d/%m/%Y') if tr and tr.fecha else '' }}</div>
+          </td>
+          <td>
+            {% if tr %}
+            <span class="badge {{ tr.franja_badge_class }}"><i class="fa-solid {{ tr.franja_icono }} me-1"></i>{{ tr.franja_etiqueta }}</span>
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if tr %}
+            {% set sup = namespace(ok=false) %}
+            {% for st in tr.turno_supervisores %}
+            {% if st.usuario %}
+            {% set sup.ok = true %}
+            <div><span class="text-warning"><i class="fa-solid fa-user-shield me-1"></i>{{ st.usuario.nombre }} <span class="text-muted small">({{ st.usuario.username }})</span></span></div>
+            {% endif %}
+            {% endfor %}
+            {% if tr.supervisor_turno %}
+            {% set sup.ok = true %}
+            <div class="small text-info mt-1"><i class="fa-solid fa-note-sticky me-1"></i>{{ tr.supervisor_turno }}</div>
+            {% endif %}
+            {% if not sup.ok %}<span class="text-muted">—</span>{% endif %}
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-white">{{ job.equipo_nombre }}</td>
+          <td class="small text-white-50" style="max-width: 320px;">
+            {% if job.descripcion %}
+            <div class="text-wrap text-break">{{ job.descripcion }}</div>
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-center py-2">
+            {% set foto = portada_fotos.get(job.id) %}
+            {% if foto %}
+            {% set url_foto = url_for('static', filename=foto.ruta_relativa) %}
+            <button type="button" class="informe-foto-btn js-informe-foto-grande" title="Ver foto ampliada" data-url="{{ url_foto }}" data-equipo="{{ job.equipo_nombre|e }}">
+              <img src="{{ url_foto }}" alt="Foto {{ job.equipo_nombre }}" class="informe-foto-thumb border border-secondary" loading="lazy" width="88" height="66">
+            </button>
+            {% else %}
+            <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if job.estado == 'pendiente' %}
+            <span class="badge bg-danger">Pendiente</span>
+            {% elif job.estado == 'en_proceso' %}
+            <span class="badge bg-warning text-dark">En proceso</span>
+            {% else %}
+            <span class="badge bg-success">Finalizado</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if job.mecanico %}
+            <i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i>{{ job.mecanico.nombre }}
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if job.ayudante %}
+            <i class="fa-solid fa-people-carry-box text-warning me-1"></i>{{ job.ayudante.nombre }}
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="small">
+            {% if job.estado == 'finalizado' %}
+            {{ job|duracion_tarea }}
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="text-center text-muted py-4">No hay tareas registradas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div id="informeSinCoincidencias" class="alert alert-secondary border-secondary text-white-50 d-none mb-0" role="status">Ninguna fila coincide con la búsqueda.</div>
+
+<div class="modal fade" id="modalFotoInforme" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content bg-dark border-secondary">
+      <div class="modal-header border-secondary py-2">
+        <h5 class="modal-title text-white text-truncate me-2" id="modalFotoInformeTitulo">Foto</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body p-2 p-md-3 text-center bg-black bg-opacity-25">
+        <img id="imgFotoInformeGrande" src="" alt="" class="img-fluid rounded border border-secondary shadow" style="max-height: min(85vh, 900px); max-width: 100%; width: auto; height: auto; object-fit: contain;">
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  if (window.AppIndustrial.attachLiveSearch) {
+    window.AppIndustrial.attachLiveSearch({
+      input: 'filtroInforme',
+      rowSelector: '#tablaInforme tbody tr.informe-fila',
+      emptyHintId: 'informeSinCoincidencias'
+    });
+  }
+})();
+</script>
+<script>
+(function () {
+  var modalEl = document.getElementById('modalFotoInforme');
+  if (!modalEl) return;
+  var modal = new bootstrap.Modal(modalEl);
+  var imgGrande = document.getElementById('imgFotoInformeGrande');
+  var titulo = document.getElementById('modalFotoInformeTitulo');
+  document.querySelectorAll('.js-informe-foto-grande').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var url = this.getAttribute('data-url');
+      var eq = this.getAttribute('data-equipo') || 'Equipo';
+      if (!url) return;
+      imgGrande.src = url;
+      imgGrande.alt = 'Foto ampliada: ' + eq;
+      titulo.textContent = eq;
+      modal.show();
+    });
+  });
+  modalEl.addEventListener('hidden.bs.modal', function () {
+    imgGrande.removeAttribute('src');
+  });
+})();
+</script>
 {% endblock %}

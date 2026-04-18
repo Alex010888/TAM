@@ -30,6 +30,22 @@
 </div>
 {% endif %}
 
+<div class="card bg-dark border-secondary mb-3">
+  <div class="card-body py-3">
+    <div class="small text-uppercase text-muted fw-bold mb-2"><i class="fa-solid fa-users-gear me-1"></i> Intervención</div>
+    <div class="row g-2">
+      <div class="col-md-6">
+        <div class="text-muted small">Mecánico</div>
+        <div class="text-white fw-bold">{% if trabajo.mecanico %}<i class="fa-solid fa-screwdriver-wrench text-warning me-1"></i>{{ trabajo.mecanico.nombre }}{% else %}<span class="text-muted fw-normal">No asignado</span>{% endif %}</div>
+      </div>
+      <div class="col-md-6">
+        <div class="text-muted small">Ayudante</div>
+        <div class="text-white fw-bold">{% if trabajo.ayudante %}<i class="fa-solid fa-people-carry-box text-warning me-1"></i>{{ trabajo.ayudante.nombre }}{% else %}<span class="text-muted fw-normal">No asignado</span>{% endif %}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="card bg-dark border-secondary border-start border-3 {% if trabajo.estado == 'finalizado' %}border-success{% else %}border-warning{% endif %} mb-3">
   <div class="card-body py-3">
     <div class="row g-2 small">
@@ -53,36 +69,36 @@
   <div class="col-lg-6">
     <div class="card bg-dark border-secondary h-100">
       <div class="card-header border-secondary d-flex align-items-center justify-content-between">
-        <span class="fw-bold text-white"><i class="fa-solid fa-chart-line text-warning me-2"></i>Controles</span>
+        <span class="fw-bold text-white"><i class="fa-solid fa-boxes-stacked text-warning me-2"></i>Insumos</span>
       </div>
       <div class="card-body form-industrial">
-        <form id="formControl" class="mb-3">
+        <form id="formInsumo" class="mb-3">
           <div class="mb-2">
-            <label class="form-label">Tipo</label>
-            <input type="text" class="form-control" id="ctrlTipo" placeholder="Ej. Temperatura rodamiento" required>
+            <label class="form-label">Insumo / repuesto</label>
+            <input type="text" class="form-control" id="ctrlInsumo" placeholder="Ej. Retén 35×52×7" required>
           </div>
           <div class="mb-2">
-            <label class="form-label">Valor</label>
-            <input type="text" class="form-control" id="ctrlValor" placeholder="Ej. 62 °C">
+            <label class="form-label">Cantidad</label>
+            <input type="text" class="form-control" id="ctrlCantidad" placeholder="Ej. 2 uds. o 0.5 L" required>
           </div>
           <div class="mb-2">
-            <label class="form-label">Notas</label>
-            <input type="text" class="form-control" id="ctrlNotas" placeholder="Opcional">
+            <label class="form-label">Observaciones</label>
+            <input type="text" class="form-control" id="ctrlObs" placeholder="Opcional">
           </div>
-          <button type="submit" class="btn btn-amber btn-tap w-100"><i class="fa-solid fa-plus-circle"></i> Registrar control</button>
+          <button type="submit" class="btn btn-amber btn-tap w-100"><i class="fa-solid fa-plus-circle"></i> Registrar insumo</button>
         </form>
         <div id="listaControles" class="d-flex flex-column gap-2">
           {% for c in controles %}
           <div class="border border-secondary rounded p-2 d-flex justify-content-between align-items-start gap-2" data-cid="{{ c.id }}">
             <div>
-              <div class="fw-bold text-white"><i class="fa-solid fa-chart-line text-warning me-1"></i>{{ c.tipo }}</div>
-              {% if c.valor %}<div class="small text-info">{{ c.valor }}</div>{% endif %}
-              {% if c.notas %}<div class="small text-muted">{{ c.notas }}</div>{% endif %}
+              <div class="fw-bold text-white"><i class="fa-solid fa-box text-warning me-1"></i>{{ c.insumo }}</div>
+              {% if c.cantidad %}<div class="small text-info"><i class="fa-solid fa-hashtag me-1"></i>{{ c.cantidad }}</div>{% endif %}
+              {% if c.observaciones %}<div class="small text-muted">{{ c.observaciones }}</div>{% endif %}
             </div>
             <button type="button" class="btn btn-sm btn-outline-danger btn-borrar-ctrl" data-id="{{ c.id }}"><i class="fa-solid fa-trash"></i></button>
           </div>
           {% else %}
-          <div class="text-muted small" id="sinControles">Sin controles aún.</div>
+          <div class="text-muted small" id="sinControles">Sin insumos registrados aún.</div>
           {% endfor %}
         </div>
       </div>
@@ -154,18 +170,23 @@
     this.value = '';
   });
 
-  document.getElementById('formControl').addEventListener('submit', async function (ev) {
+  document.getElementById('formInsumo').addEventListener('submit', async function (ev) {
     ev.preventDefault();
-    const tipo = document.getElementById('ctrlTipo').value.trim();
-    const valor = document.getElementById('ctrlValor').value.trim();
-    const notas = document.getElementById('ctrlNotas').value.trim();
+    const insumo = document.getElementById('ctrlInsumo').value.trim();
+    const cantidad = document.getElementById('ctrlCantidad').value.trim();
+    const observaciones = document.getElementById('ctrlObs').value.trim();
     try {
       await window.AppIndustrial.fetchJson('{{ url_for("controles.api_crear") }}', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trabajo_id: trabajoId, tipo: tipo, valor: valor, notas: notas })
+        body: JSON.stringify({
+          trabajo_id: trabajoId,
+          insumo: insumo,
+          cantidad: cantidad,
+          observaciones: observaciones || null
+        })
       });
-      window.AppIndustrial.toast('Control registrado', 'success');
+      window.AppIndustrial.toast('Insumo registrado', 'success');
       location.reload();
     } catch (e) {
       window.AppIndustrial.toast(e.message, 'danger');
@@ -175,10 +196,10 @@
   document.querySelectorAll('.btn-borrar-ctrl').forEach(function (btn) {
     btn.addEventListener('click', async function () {
       const id = this.getAttribute('data-id');
-      if (!confirm('¿Eliminar control?')) return;
+      if (!confirm('¿Eliminar este insumo del registro?')) return;
       try {
         await window.AppIndustrial.fetchJson('/controles/api/' + id, { method: 'DELETE' });
-        window.AppIndustrial.toast('Control eliminado', 'success');
+        window.AppIndustrial.toast('Insumo eliminado', 'success');
         location.reload();
       } catch (e) {
         window.AppIndustrial.toast(e.message, 'danger');

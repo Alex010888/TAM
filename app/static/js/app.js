@@ -60,4 +60,69 @@
     var inp = document.getElementById(inputId);
     if (inp) inp.click();
   };
+
+  /**
+   * Búsqueda en vivo: filtra filas/tarjetas mientras se escribe (todas las palabras deben coincidir).
+   * @param {object} cfg
+   * @param {string|HTMLInputElement} cfg.input - id o elemento del campo de búsqueda
+   * @param {string} cfg.rowSelector - selector de cada fila o tarjeta a mostrar/ocultar
+   * @param {function(HTMLElement): string} [cfg.getHaystack] - texto indexable; por defecto data-busca
+   * @param {string} [cfg.emptyHintId] - elemento a mostrar solo cuando hay texto y 0 coincidencias
+   */
+  window.AppIndustrial.attachLiveSearch = function (cfg) {
+    if (!cfg || !cfg.rowSelector) return;
+    var input =
+      typeof cfg.input === "string"
+        ? document.getElementById(cfg.input) || document.querySelector(cfg.input)
+        : cfg.input;
+    if (!input) return;
+
+    var getHay =
+      cfg.getHaystack ||
+      function (row) {
+        return row.getAttribute("data-busca") || "";
+      };
+    var emptyEl = cfg.emptyHintId
+      ? document.getElementById(cfg.emptyHintId)
+      : null;
+
+    var pending = false;
+    function run() {
+      var q = (input.value || "").trim().toLowerCase();
+      var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      var rows = document.querySelectorAll(cfg.rowSelector);
+      var visible = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        var hay = (getHay(row) || "").toLowerCase();
+        var ok =
+          tokens.length === 0 ||
+          tokens.every(function (tok) {
+            return hay.indexOf(tok) !== -1;
+          });
+        row.style.display = ok ? "" : "none";
+        if (ok) visible++;
+      }
+      if (emptyEl) {
+        emptyEl.classList.toggle(
+          "d-none",
+          tokens.length === 0 || visible > 0
+        );
+      }
+    }
+
+    function schedule() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(function () {
+        pending = false;
+        run();
+      });
+    }
+
+    ["input", "search", "paste"].forEach(function (ev) {
+      input.addEventListener(ev, schedule);
+    });
+    schedule();
+  };
 })();

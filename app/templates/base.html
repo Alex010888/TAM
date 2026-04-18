@@ -42,6 +42,11 @@
             </a>
           </li>
           <li class="nav-item">
+            <a class="nav-link {% if '/personal' in request.path %}active{% endif %}" href="{{ url_for('personal.index') }}">
+              <i class="fa-solid fa-users-gear me-1"></i> Personal
+            </a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link {% if request.path == '/historial' %}active{% endif %}" href="{{ url_for('historial') }}">
               <i class="fa-solid fa-clock-rotate-left me-1"></i> Historial
             </a>
@@ -51,7 +56,7 @@
               <i class="fa-solid fa-file-lines me-1"></i> Informe
             </a>
           </li>
-          {% if session.get('rol') == 'supervisor' %}
+          {% if session.get('rol') in ('supervisor', 'administrador') %}
           <li class="nav-item">
             <a class="nav-link {% if '/administradores' in request.path %}active{% endif %}" href="{{ url_for('administradores.index') }}">
               <i class="fa-solid fa-user-shield me-1"></i> Administradores

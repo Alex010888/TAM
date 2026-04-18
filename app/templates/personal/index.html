@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Personal por turno{% endblock %}
+{% block title %}Personal del turno{% endblock %}
 {% block content %}
 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
-  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-users-gear text-warning me-2"></i>Mecánicos y ayudantes</h1>
+  <h1 class="h4 text-white mb-0"><i class="fa-solid fa-users-gear text-warning me-2"></i>Personal del turno</h1>
   <a href="{{ url_for('turnos.lista_turnos') }}" class="btn btn-outline-light btn-tap"><i class="fa-solid fa-clock"></i> Turnos</a>
 </div>
+<p class="text-muted small mb-3">Mecánicos, ayudantes y supervisores de turno (cuentas admin/supervisor del sistema).</p>
 
 <div class="card bg-dark border-secondary mb-4 form-industrial">
   <div class="card-body py-3 d-flex flex-wrap align-items-center gap-3">
@@ -73,6 +74,29 @@
       {% endfor %}
     </div>
   </div>
+  <div class="col-12">
+    <div class="d-flex align-items-center justify-content-between mb-2 mt-1">
+      <h2 class="h6 text-white mb-0"><i class="fa-solid fa-user-shield text-warning me-2"></i>Supervisores de turno</h2>
+      <button type="button" class="btn btn-amber btn-tap btn-sm" id="btnNuevoSup">
+        <i class="fa-solid fa-plus-circle"></i> Asignar cuenta
+      </button>
+    </div>
+    <div class="list-group border border-secondary rounded-3 overflow-hidden">
+      {% for st in supervisores_turno %}
+      <div class="list-group-item list-group-item-dark d-flex justify-content-between align-items-start gap-2 py-3">
+        <div>
+          <div class="fw-bold text-white">{% if st.usuario %}{{ st.usuario.nombre }}{% else %}Usuario #{{ st.usuario_id }}{% endif %}</div>
+          <div class="small text-muted">
+            {% if st.usuario %}<span class="text-info">{{ st.usuario.username }}</span> · <span>{{ st.usuario.rol }}</span>{% endif %}
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline-danger btn-sm btn-del-sup flex-shrink-0" data-id="{{ st.id }}" data-nombre="{% if st.usuario %}{{ st.usuario.nombre|e }}{% else %}#{{ st.usuario_id }}{% endif %}"><i class="fa-solid fa-trash"></i></button>
+      </div>
+      {% else %}
+      <div class="list-group-item list-group-item-dark text-muted py-4 text-center">Ningún supervisor de sistema asignado a este turno.</div>
+      {% endfor %}
+    </div>
+  </div>
 </div>
 {% endif %}
 
@@ -101,6 +125,26 @@
       <div class="modal-footer border-secondary">
         <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
         <button type="button" class="btn btn-amber btn-tap" id="btnGuardarMec"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="modalSupervisorTurno" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-dark text-white border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title"><i class="fa-solid fa-user-shield text-warning me-2"></i>Asignar supervisor</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body form-industrial">
+        <label class="form-label">Usuario (admin o supervisor del sistema)</label>
+        <select class="form-select" id="supUsuarioId"></select>
+        <p class="small text-muted mt-2 mb-0">Solo aparecen cuentas activas con rol adecuado. No se puede duplicar la misma persona en el turno.</p>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button type="button" class="btn btn-secondary btn-tap" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-amber btn-tap" id="btnGuardarSup"><i class="fa-solid fa-floppy-disk"></i> Asignar</button>
       </div>
     </div>
   </div>
@@ -145,6 +189,67 @@
 
   var modalMec = new bootstrap.Modal(document.getElementById('modalMecanico'));
   var modalAyu = new bootstrap.Modal(document.getElementById('modalAyudante'));
+  var modalSup = new bootstrap.Modal(document.getElementById('modalSupervisorTurno'));
+  var supYaAsignados = new Set([{% for st in supervisores_turno %}{{ st.usuario_id }}{% if not loop.last %}, {% endif %}{% endfor %}]);
+
+  async function cargarSelectSupervisores() {
+    var sel = document.getElementById('supUsuarioId');
+    sel.innerHTML = '<option value="">Cargando…</option>';
+    var data = await window.AppIndustrial.fetchJson('{{ url_for("personal.api_usuarios_supervision") }}');
+    sel.innerHTML = '';
+    var items = (data.items || []).filter(function (u) { return !supYaAsignados.has(u.id); });
+    if (!items.length) {
+      sel.innerHTML = '<option value="">No hay usuarios disponibles</option>';
+      return;
+    }
+    items.forEach(function (u) {
+      var o = document.createElement('option');
+      o.value = String(u.id);
+      o.textContent = u.nombre + ' (' + u.username + ') — ' + u.rol;
+      sel.appendChild(o);
+    });
+  }
+
+  document.getElementById('btnNuevoSup').addEventListener('click', async function () {
+    try {
+      await cargarSelectSupervisores();
+      modalSup.show();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  document.getElementById('btnGuardarSup').addEventListener('click', async function () {
+    var uid = document.getElementById('supUsuarioId').value;
+    if (!uid) {
+      window.AppIndustrial.toast('Seleccione un usuario', 'warning');
+      return;
+    }
+    try {
+      await window.AppIndustrial.fetchJson('{{ url_for("personal.api_supervisores_turno_crear") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ turno_id: turnoId, usuario_id: parseInt(uid, 10) })
+      });
+      window.AppIndustrial.toast('Supervisor asignado', 'success');
+      location.reload();
+    } catch (e) {
+      window.AppIndustrial.toast(e.message, 'danger');
+    }
+  });
+
+  document.querySelectorAll('.btn-del-sup').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      if (!confirm('¿Quitar a "' + this.getAttribute('data-nombre') + '" de la supervisión de este turno?')) return;
+      try {
+        await window.AppIndustrial.fetchJson('/personal/api/supervisores-turno/' + this.getAttribute('data-id'), { method: 'DELETE' });
+        window.AppIndustrial.toast('Eliminado', 'success');
+        location.reload();
+      } catch (e) {
+        window.AppIndustrial.toast(e.message, 'danger');
+      }
+    });
+  });
 
   document.getElementById('btnNuevoMec').addEventListener('click', function () {
     document.getElementById('mecId').value = '';

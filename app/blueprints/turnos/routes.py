@@ -1,12 +1,20 @@
 # -*- coding: utf-8 -*-
 """Rutas API y vistas HTML del módulo Turnos."""
 from datetime import date
+from typing import Optional
 
 from flask import jsonify, render_template, request
 
 from app.blueprints.turnos import bp
 from app.extensions import db
 from app.models import Turno, Trabajo
+
+
+def _franja_desde_payload(data) -> Optional[str]:
+    v = (data.get("franja") or "").strip().lower()
+    if v in Turno.FRANJAS_VALIDAS:
+        return v
+    return None
 
 
 @bp.route("/")
@@ -34,9 +42,18 @@ def api_crear():
     except ValueError:
         return jsonify({"ok": False, "error": "Fecha inválida"}), 400
     notas = (data.get("notas") or "").strip() or None
+    sup = (data.get("supervisor_turno") or "").strip() or None
     activar = bool(data.get("activar"))
+    franja = _franja_desde_payload(data)
 
-    t = Turno(nombre=nombre, fecha=f, notas=notas, activo=False)
+    t = Turno(
+        nombre=nombre,
+        fecha=f,
+        notas=notas,
+        supervisor_turno=sup,
+        franja=franja,
+        activo=False,
+    )
     db.session.add(t)
     if activar:
         Turno.query.update({"activo": False})
@@ -65,11 +82,25 @@ def api_activo():
     return jsonify({"ok": True, "turno": d})
 
 
-@bp.route("/api/<int:turno_id>", methods=["DELETE"])
-def api_eliminar(turno_id):
+@bp.route("/api/<int:turno_id>", methods=["PATCH", "DELETE"])
+def api_turno_patch_o_eliminar(turno_id):
     t = Turno.query.get_or_404(turno_id)
-    if t.activo:
-        return jsonify({"ok": False, "error": "No se puede eliminar el turno activo"}), 400
-    db.session.delete(t)
+    if request.method == "DELETE":
+        if t.activo:
+            return jsonify({"ok": False, "error": "No se puede eliminar el turno activo"}), 400
+        db.session.delete(t)
+        db.session.commit()
+        return jsonify({"ok": True})
+    data = request.get_json(silent=True) or {}
+    if "nombre" in data:
+        n = (data.get("nombre") or "").strip()
+        if n:
+            t.nombre = n
+    if "notas" in data:
+        t.notas = (data.get("notas") or "").strip() or None
+    if "supervisor_turno" in data:
+        t.supervisor_turno = (data.get("supervisor_turno") or "").strip() or None
+    if "franja" in data:
+        t.franja = _franja_desde_payload(data)
     db.session.commit()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "turno": t.to_dict()})
